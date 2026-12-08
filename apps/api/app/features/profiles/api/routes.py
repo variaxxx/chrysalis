@@ -1,12 +1,18 @@
-from typing import cast
+from typing import Annotated, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 
 from ....shared.schemas import ErrorResponse
 from ..model import Profile, ProfileChanges
 from .dependencies import ProfilesDep
-from .schemas import CreateProfile, ProfileResponse, ProfileTags, UpdateProfile
+from .schemas import (
+    CreateProfile,
+    ProfilePage,
+    ProfileResponse,
+    ProfileTags,
+    UpdateProfile,
+)
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
 
@@ -28,9 +34,19 @@ def describe(profile: Profile) -> ProfileResponse:
 
 
 @router.get("")
-def list_profiles(profiles: ProfilesDep) -> list[ProfileResponse]:
-    """List stored browser profiles."""
-    return [describe(profile) for profile in profiles.list_profiles()]
+def list_profiles(
+    profiles: ProfilesDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+) -> ProfilePage:
+    """Return one page of browser profiles in creation order."""
+    items, total = profiles.list_profiles(limit=limit, offset=offset)
+    return ProfilePage(
+        items=[describe(profile) for profile in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post(

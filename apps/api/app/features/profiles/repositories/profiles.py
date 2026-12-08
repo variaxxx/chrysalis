@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -19,15 +19,24 @@ class ProfileRepository:
         """Use a separate database session per operation."""
         self._sessions = sessions
 
-    def list_profiles(self) -> list[Profile]:
-        """Return profiles in creation order."""
+    def list_profiles(
+        self, *, limit: int, offset: int
+    ) -> tuple[list[Profile], int]:
+        """Return an ordered page and total from the same database snapshot."""
         with self._sessions() as session:
-            records = session.scalars(
-                select(ProfileRecord).order_by(
-                    ProfileRecord.created_at, ProfileRecord.id
-                )
+            session.connection(
+                execution_options={"isolation_level": "REPEATABLE READ"}
             )
-            return [record.to_profile() for record in records]
+            total = session.execute(
+                select(func.count()).select_from(ProfileRecord)
+            ).scalar_one()
+            records = session.scalars(
+                select(ProfileRecord)
+                .order_by(ProfileRecord.created_at, ProfileRecord.id)
+                .offset(offset)
+                .limit(limit)
+            )
+            return [record.to_profile() for record in records], total
 
     def get(self, profile_id: UUID) -> Profile | None:
         """Find a profile by its primary key."""

@@ -86,3 +86,10 @@ class ProfileResponse(BaseModel):
     has_proxy: bool
     tags: list[str]
     last_launched_at: datetime | None
+
+
+class ProfilePage(BaseModel):
+    items: list[ProfileResponse]
+    total: int
+    limit: int
+    offset: int

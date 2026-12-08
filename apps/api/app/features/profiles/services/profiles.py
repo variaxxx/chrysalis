@@ -17,9 +17,11 @@ class ProfileService:
         self._repository = repository
         self._launcher = launcher
 
-    def list_profiles(self) -> list[Profile]:
-        """List the stored profiles."""
-        return self._repository.list_profiles()
+    def list_profiles(
+        self, *, limit: int, offset: int
+    ) -> tuple[list[Profile], int]:
+        """List a page of profiles and the total size of the registry."""
+        return self._repository.list_profiles(limit=limit, offset=offset)
 
     def get(self, profile_id: UUID) -> Profile:
         """Get a profile by ID or report that it is missing."""
