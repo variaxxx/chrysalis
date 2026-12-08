@@ -12,6 +12,7 @@ from uuid import UUID
 
 from ....core.config import BrowserSettings
 from ...profiles.model import Profile
+from ...proxies.model import ProxyConfig
 from ..errors import UnsupportedBrowserEngine
 from .display import stop_for_runner
 
@@ -50,7 +51,11 @@ class BrowserLauncher:
             )
 
     def start(
-        self, profile: Profile, *, on_started: Callable[[datetime], None]
+        self,
+        profile: Profile,
+        *,
+        proxy: ProxyConfig | None,
+        on_started: Callable[[datetime], None],
     ) -> LaunchStatus:
         """Start the worker and return immediately while the browser loads."""
         if profile.engine != "camoufox":
@@ -93,7 +98,10 @@ class BrowserLauncher:
                     with process.stdin as stream:
                         json.dump(
                             {
-                                "profile": profile.to_dict(),
+                                "profile": profile.browser_payload(),
+                                "proxy": proxy.worker_payload()
+                                if proxy
+                                else None,
                                 "settings": self._settings.model_dump(
                                     mode="json"
                                 ),

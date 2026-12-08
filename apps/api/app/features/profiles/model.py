@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 class ProfileChanges(TypedDict, total=False):
     name: str
-    proxy: str | None
+    proxy_id: UUID | None
     os_type: str
     timezone: str | None
     locale: str | None
@@ -35,7 +35,7 @@ def validate_profile_name(value: str) -> str:
 @dataclass
 class Profile:
     name: str
-    proxy: str | None = None
+    proxy_id: UUID | None = None
     os_type: str = "windows"
     # None = follow the proxy's exit IP (Camoufox geoip); set to pin a value.
     timezone: str | None = None
@@ -54,9 +54,15 @@ class Profile:
         )
 
     def to_dict(self) -> dict:
-        """Return the fields used for browser launch and profile storage."""
+        """Return the fields used for profile storage."""
         fields = asdict(self)
         del fields["id"]
         del fields["tags"]
         del fields["last_launched_at"]
+        return fields
+
+    def browser_payload(self) -> dict:
+        """Send launch settings without database identifiers."""
+        fields = self.to_dict()
+        del fields["proxy_id"]
         return fields

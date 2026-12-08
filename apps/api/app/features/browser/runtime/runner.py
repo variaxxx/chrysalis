@@ -8,11 +8,11 @@ from camoufox.async_api import AsyncCamoufox
 from camoufox.virtdisplay import VirtualDisplay
 
 from ....core.config import BrowserSettings
-from ....shared.proxy import parse_proxy
+from ...proxies.model import ProxyConfig
 from ..helpers import session
 from ..helpers.fingerprint import load_or_create
-from ..helpers.geo import requests_proxy_url
 from . import display as xvfb
+from .proxy_bridge import ProxyBridge
 
 _shutdown = asyncio.Event()
 
@@ -114,28 +114,19 @@ def geo_overrides(timezone: str, locale: str) -> dict:
     return options
 
 
-def exit_ip(proxy_str: str) -> str:
-    """The exit IP Camoufox's geoip should use, looked up with DNS through the proxy.
-
-    With `geoip=True` Camoufox looks it up itself, and for a socks5:// or
-    socks4:// proxy that resolves the lookup hosts with the machine's own
-    resolver at every launch.
-    """
+def exit_ip(proxy_url: str | None, proxy_address: str | None) -> str:
+    """Look up the connection's public IP through the configured proxy."""
+    from camoufox.exceptions import InvalidIP
     from camoufox.ip import public_ip
 
+    if proxy_url is None:
+        return public_ip()
     try:
-        return public_ip(requests_proxy_url(proxy_str))
-    except Exception as e:
-        # The raw error is a urllib3 retry chain (class names, object addresses,
-        # the lookup host); log it, but report something a user can act on.
-        if not proxy_str or proxy_str == "None":
-            raise
-        _safe_print(f"Exit IP lookup failed: {_compact_error(e, 300)}")
-        parsed = parse_proxy(proxy_str)
-        server = parsed["server"].split("://", 1)[-1] if parsed else "the proxy"
+        return public_ip(proxy_url)
+    except InvalidIP as error:
         raise ProxyUnreachable(
-            f"no internet connection through proxy {server}"
-        ) from e
+            f"no internet connection through proxy {proxy_address}"
+        ) from error
 
 
 class ProxyUnreachable(RuntimeError):
@@ -172,7 +163,7 @@ def pin_geoip_locale(locale: str) -> None:
 
 async def run_browser(
     profile_name: str,
-    proxy_str: str,
+    proxy: ProxyConfig | None,
     os_type: str,
     timezone: str = "",
     locale: str = "",
@@ -194,10 +185,6 @@ async def run_browser(
         **geo_overrides(timezone, locale),
     }
 
-    proxy_config = parse_proxy(proxy_str)
-    if proxy_config:
-        launch_config["proxy"] = proxy_config
-
     _safe_print(f"Starting browser for {profile_name}...")
 
     # Camoufox's own headless="virtual" starts Xvfb before it builds the launch
@@ -205,10 +192,17 @@ async def run_browser(
     # left an Xvfb behind. Own the display here and stop it however we exit; the
     # record lets the launcher stop it if this process is killed instead.
     display = None
+    bridge = None
     try:
-        # Blocking (up to ~30 s over a slow proxy), so off the event loop; inside
-        # the try so a dead proxy reports LAUNCH_FAILED like any launch error.
-        ip = await asyncio.to_thread(exit_ip, proxy_str)
+        # Public IP lookup can block on a slow upstream.
+        if proxy is not None:
+            bridge = await ProxyBridge(proxy).start()
+            launch_config["proxy"] = {"server": bridge.url}
+        ip = await asyncio.to_thread(
+            exit_ip,
+            bridge.url if bridge else None,
+            proxy.address if proxy else None,
+        )
         launch_config["geoip"] = ip
         if not locale:
             launch_config["locale"] = await asyncio.to_thread(
@@ -287,6 +281,8 @@ async def run_browser(
         )
         return 1
     finally:
+        if bridge is not None:
+            await bridge.stop()
         if display:
             display.kill()
             xvfb.clear()
@@ -297,9 +293,10 @@ async def _async_main() -> int:
     _setup_signals(loop)
     payload = json.load(sys.stdin)
     profile = payload["profile"]
+    proxy = payload["proxy"]
     return await run_browser(
         profile["name"],
-        profile["proxy"] or "",
+        ProxyConfig.model_validate(proxy) if proxy is not None else None,
         profile["os_type"],
         profile["timezone"] or "",
         profile["locale"] or "",

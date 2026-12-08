@@ -54,20 +54,3 @@ def remembered_locale(
     except OSError:
         pass
     return locale
-
-
-_REMOTE_DNS_SCHEMES = {"socks5": "socks5h", "socks4": "socks4a"}
-
-
-def requests_proxy_url(proxy: str | None) -> str | None:
-    """The profile's proxy as a requests URL whose DNS lookups go through the proxy."""
-    from ....shared.proxy import parse_proxy
-
-    cfg = parse_proxy(proxy or "")
-    if not cfg:
-        return None
-    from camoufox.ip import Proxy
-
-    url = Proxy(**cfg).as_string()
-    scheme, sep, rest = url.partition("://")
-    return f"{_REMOTE_DNS_SCHEMES.get(scheme.lower(), scheme)}{sep}{rest}"

@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from ...proxies.errors import ProxyNotFound
 from ..errors import ProfileAlreadyExists
 from ..model import Profile, ProfileChanges
 from .models import ProfileRecord, TagRecord, profile_name_index
@@ -42,14 +43,20 @@ class ProfileRepository:
             .on_conflict_do_nothing(constraint=profile_name_index)
             .returning(ProfileRecord.id)
         )
-        with self._sessions.begin() as session:
-            if session.scalar(statement) is None:
-                return False
-            if profile.tags:
-                record = session.get_one(ProfileRecord, profile.id)
-                record.tags = self._get_or_create_tags(session, profile.tags)
-                profile.tags = [tag.name for tag in record.tags]
-            return True
+        try:
+            with self._sessions.begin() as session:
+                if session.scalar(statement) is None:
+                    return False
+                if profile.tags:
+                    record = session.get_one(ProfileRecord, profile.id)
+                    record.tags = self._get_or_create_tags(
+                        session, profile.tags
+                    )
+                    profile.tags = [tag.name for tag in record.tags]
+                return True
+        except IntegrityError as error:
+            _raise_profile_conflict(error)
+            raise
 
     def list_tags(self) -> list[str]:
         """Return the available tag names in alphabetical order."""
@@ -69,7 +76,13 @@ class ProfileRepository:
                 )
                 if record is None:
                     return None
-                for field in ("name", "proxy", "os_type", "timezone", "locale"):
+                for field in (
+                    "name",
+                    "proxy_id",
+                    "os_type",
+                    "timezone",
+                    "locale",
+                ):
                     if field in changes:
                         setattr(record, field, changes[field])
                 if "tags" in changes:
@@ -78,10 +91,7 @@ class ProfileRepository:
                     )
                 return record.to_profile()
         except IntegrityError as error:
-            diagnostic = getattr(error.orig, "diag", None)
-            constraint = getattr(diagnostic, "constraint_name", None)
-            if constraint == profile_name_index.name:
-                raise ProfileAlreadyExists("Profile already exists") from error
+            _raise_profile_conflict(error)
             raise
 
     def delete(self, profile_id: UUID) -> bool:
@@ -130,3 +140,14 @@ class ProfileRepository:
                 .order_by(TagRecord.name)
             )
         )
+
+
+def _raise_profile_conflict(error: IntegrityError) -> None:
+    """Translate profile constraint violations into domain errors."""
+    constraint = getattr(
+        getattr(error.orig, "diag", None), "constraint_name", None
+    )
+    if constraint == profile_name_index.name:
+        raise ProfileAlreadyExists("Profile already exists") from error
+    if constraint == "fk_profiles_proxy_id":
+        raise ProxyNotFound("Proxy not found") from error

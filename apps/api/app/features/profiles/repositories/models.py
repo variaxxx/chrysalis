@@ -60,7 +60,12 @@ class ProfileRecord(Base):
     last_launched_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
-    proxy: Mapped[str | None] = mapped_column(Text)
+    proxy_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(
+            "proxies.id", name="fk_profiles_proxy_id", ondelete="RESTRICT"
+        ),
+        index=True,
+    )
     os_type: Mapped[str] = mapped_column(Text)
     timezone: Mapped[str | None] = mapped_column(Text)
     locale: Mapped[str | None] = mapped_column(Text)
@@ -74,7 +79,7 @@ class ProfileRecord(Base):
         return Profile(
             id=self.id,
             name=self.name,
-            proxy=self.proxy,
+            proxy_id=self.proxy_id,
             os_type=self.os_type,
             timezone=self.timezone,
             locale=self.locale,

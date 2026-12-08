@@ -1,6 +1,5 @@
 from datetime import datetime
 from typing import Annotated, Literal
-from urllib.parse import urlparse
 from uuid import UUID
 
 from pydantic import (
@@ -12,7 +11,6 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
-from ....shared.proxy import normalize_proxy, parse_proxy
 from ..model import validate_profile_name
 from .enums import LOCALES_BY_CODE, ProfileLocale, ProfileTimezone
 
@@ -32,10 +30,10 @@ class ProfileTags(BaseModel):
 
 
 class CreateProfile(BaseModel):
-    model_config = ConfigDict(use_enum_values=True)
+    model_config = ConfigDict(use_enum_values=True, extra="forbid")
 
     name: str
-    proxy: str | None = None
+    proxy_id: UUID | None = None
     os_type: Literal["windows", "macos", "linux"] = "windows"
     timezone: ProfileTimezone | None = None
     locale: ProfileLocale | None = None
@@ -46,25 +44,6 @@ class CreateProfile(BaseModel):
     def safe_name(cls, value: str) -> str:
         """Validate a name before using it as a profile directory."""
         return validate_profile_name(value)
-
-    @field_validator("proxy")
-    @classmethod
-    def valid_proxy(cls, value: str | None) -> str | None:
-        """Require a proxy host, a supported scheme and a valid port."""
-        if not value:
-            return None
-        normalized = normalize_proxy(value)
-        proxy = parse_proxy(normalized)
-        url = urlparse(proxy["server"]) if proxy else None
-        if not url or url.scheme not in {"http", "https", "socks4", "socks5"}:
-            raise ValueError("Invalid proxy URL")
-        if (
-            not url.hostname
-            or not url.port
-            or any(char.isspace() for char in normalized)
-        ):
-            raise ValueError("Proxy requires a hostname and a port")
-        return normalized
 
     @field_validator("timezone", mode="before")
     @classmethod
@@ -103,6 +82,7 @@ class ProfileResponse(BaseModel):
     timezone: str | None
     locale: str | None
     engine: str
+    proxy_id: UUID | None
     has_proxy: bool
     tags: list[str]
     last_launched_at: datetime | None

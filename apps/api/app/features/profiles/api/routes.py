@@ -20,7 +20,8 @@ def describe(profile: Profile) -> ProfileResponse:
         timezone=profile.timezone,
         locale=profile.locale,
         engine=profile.engine,
-        has_proxy=bool(profile.proxy),
+        proxy_id=profile.proxy_id,
+        has_proxy=profile.proxy_id is not None,
         tags=profile.tags,
         last_launched_at=profile.last_launched_at,
     )
@@ -32,7 +33,11 @@ def list_profiles(profiles: ProfilesDep) -> list[ProfileResponse]:
     return [describe(profile) for profile in profiles.list_profiles()]
 
 
-@router.post("", status_code=201, responses={409: {"model": ErrorResponse}})
+@router.post(
+    "",
+    status_code=201,
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
+)
 def create_profile(
     data: CreateProfile, profiles: ProfilesDep
 ) -> ProfileResponse:
