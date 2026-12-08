@@ -175,7 +175,7 @@ async def run_browser(
     storage_key: str,
 ) -> int:
     """Open the profile's persistent browser session."""
-    profile_dir = str(settings.state_dir / "browser-data" / storage_key)
+    profile_dir = str(settings.profile_directory(storage_key))
 
     launch_config = {
         "headless": settings.headless,
@@ -299,7 +299,7 @@ async def _run_payload(payload: dict) -> int:
     profile, proxy = payload["profile"], payload["proxy"]
     settings = BrowserSettings.model_validate(payload["settings"])
     storage_key = profile["storage_key"]
-    with lock_browser_data(settings.state_dir / "browser-data" / storage_key):
+    with lock_browser_data(settings.profile_directory(storage_key)):
         return await run_browser(
             profile["name"],
             ProxyConfig.model_validate(proxy) if proxy is not None else None,

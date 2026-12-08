@@ -8,6 +8,7 @@ from ..model import Profile, ProfileChanges
 from .dependencies import ProfilesDep
 from .schemas import (
     CreateProfile,
+    FingerprintResponse,
     ProfilePage,
     ProfileResponse,
     ProfileTags,
@@ -73,6 +74,27 @@ def list_tags(profiles: ProfilesDep) -> ProfileTags:
 def get_profile(profile_id: UUID, profiles: ProfilesDep) -> ProfileResponse:
     """Return one profile by its ID."""
     return describe(profiles.get(profile_id))
+
+
+@router.get(
+    "/{profile_id}/fingerprint", responses={404: {"model": ErrorResponse}}
+)
+def get_fingerprint(
+    profile_id: UUID, profiles: ProfilesDep
+) -> FingerprintResponse:
+    """Return the fingerprint summary saved for this profile."""
+    return FingerprintResponse(fingerprint=profiles.fingerprint(profile_id))
+
+
+@router.delete(
+    "/{profile_id}/fingerprint",
+    status_code=204,
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
+)
+def reset_fingerprint(profile_id: UUID, profiles: ProfilesDep) -> Response:
+    """Generate a fresh fingerprint on the next launch."""
+    profiles.reset_fingerprint(profile_id)
+    return Response(status_code=204)
 
 
 @router.patch(

@@ -11,6 +11,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from ...browser.helpers.fingerprint import FingerprintSummary
 from ...browser.model import SessionStatus
 from ..model import validate_profile_name
 from .enums import LOCALES_BY_CODE, ProfileLocale, ProfileTimezone
@@ -96,3 +97,7 @@ class ProfilePage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class FingerprintResponse(BaseModel):
+    fingerprint: FingerprintSummary | None

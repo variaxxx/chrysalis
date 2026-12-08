@@ -21,6 +21,10 @@ class BrowserSettings(BaseModel):
     headless: bool | Literal["virtual"]
     restore_tabs: bool
 
+    def profile_directory(self, storage_key: str) -> Path:
+        """Return the directory used by a browser profile."""
+        return self.state_dir / "browser-data" / storage_key
+
 
 class Settings(BaseSettings):
     """Load the application configuration from environment and dotenv."""

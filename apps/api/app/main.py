@@ -31,11 +31,13 @@ async def lifespan(app: FastAPI):
     )
     sessions = sessionmaker(engine)
     browser_sessions = BrowserSessionRepository(sessions)
-    launcher = BrowserLauncher(settings.browser, browser_sessions)
+    browser_settings = settings.browser
+    launcher = BrowserLauncher(browser_settings, browser_sessions)
     app.state.profile_repository = ProfileRepository(sessions)
     app.state.proxy_repository = ProxyRepository(sessions)
     app.state.browser_launcher = launcher
     app.state.browser_sessions = browser_sessions
+    app.state.browser_settings = browser_settings
     try:
         browser_sessions.interrupt_unfinished()
         yield
