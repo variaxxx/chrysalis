@@ -1,8 +1,11 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 from .core.config import Settings
+from .core.database import database_url
 from .core.schemas import HealthResponse
 from .features.browser.api.exception_handlers import register_browser_errors
 from .features.browser.api.routes import router as browser_router
@@ -14,16 +17,24 @@ from .features.profiles.repositories.profiles import ProfileRepository
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load profiles at startup and close browser workers on exit."""
+    """Manage the database pool and browser workers."""
     settings = Settings()
-    repository = ProfileRepository(settings.state_dir / "profiles.json")
-    launcher = BrowserLauncher(settings)
+    engine = create_engine(
+        database_url(settings),
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": 5},
+    )
+    repository = ProfileRepository(sessionmaker(engine))
+    launcher = BrowserLauncher(settings.browser)
     app.state.profile_repository = repository
     app.state.browser_launcher = launcher
     try:
         yield
     finally:
-        launcher.shutdown()
+        try:
+            launcher.shutdown()
+        finally:
+            engine.dispose()
 
 
 app = FastAPI(title="Chrysalis API", version="0.1.0", lifespan=lifespan)

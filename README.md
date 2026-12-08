@@ -4,14 +4,27 @@
 
 ## Локальный запуск
 
-В первом терминале запустите API с Python 3.10 или новее.
+Для API нужна база PostgreSQL и пользователь с правом создавать таблицы в её схеме. Для локальной разработки можно запустить PostgreSQL через Docker.
+
+```sh
+docker run -d --name chrysalis-postgres \
+  -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_USER=chrysalis \
+  -e POSTGRES_PASSWORD=chrysalis \
+  -e POSTGRES_DB=chrysalis \
+  -v chrysalis-postgres:/var/lib/postgresql/data \
+  postgres:17
+```
+
+Укажите адрес базы в `apps/api/.env`. В примере уже настроено подключение к контейнеру выше. Миграции Alembic нужно применять перед первым запуском и после обновлений схемы.
 
 ```sh
 cd apps/api
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
-python -m uvicorn chrysalis.main:app --reload
+cp -n .env.example .env
+uv sync
+uv run alembic upgrade head
+uv run python -m camoufox fetch
+uv run uvicorn app.main:app --reload
 ```
 
 Во втором терминале запустите интерфейс с Node.js 20.9 или новее.

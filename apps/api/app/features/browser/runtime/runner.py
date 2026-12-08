@@ -7,7 +7,7 @@ import sys
 from camoufox.async_api import AsyncCamoufox
 from camoufox.virtdisplay import VirtualDisplay
 
-from ....core.config import Settings
+from ....core.config import BrowserSettings
 from ....shared.proxy import parse_proxy
 from ..helpers import session
 from ..helpers.fingerprint import load_or_create
@@ -177,7 +177,7 @@ async def run_browser(
     timezone: str = "",
     locale: str = "",
     *,
-    settings: Settings,
+    settings: BrowserSettings,
 ) -> int:
     """Open the profile's persistent browser session."""
     profile_dir = str(settings.state_dir / "browser-data" / profile_name)
@@ -302,7 +302,7 @@ async def _async_main() -> int:
         profile["os_type"],
         profile["timezone"] or "",
         profile["locale"] or "",
-        settings=Settings(_env_file=None, **payload["settings"]),
+        settings=BrowserSettings.model_validate(payload["settings"]),
     )
 
 

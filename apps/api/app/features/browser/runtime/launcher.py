@@ -1,11 +1,12 @@
 import json
+import os
 import subprocess
 import sys
 import threading
 from dataclasses import dataclass
 from typing import Literal
 
-from ....core.config import Settings
+from ....core.config import BrowserSettings
 from ...profiles.model import Profile
 from ..errors import UnsupportedBrowserEngine
 from .display import stop_for_runner
@@ -22,7 +23,7 @@ class BrowserProcess:
 class BrowserLauncher:
     """Manage one Camoufox subprocess per profile."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: BrowserSettings) -> None:
         """Initialize the in-memory process registry."""
         self._lock = threading.Lock()
         self._settings = settings
@@ -58,6 +59,11 @@ class BrowserLauncher:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
+                env={
+                    key: value
+                    for key, value in os.environ.items()
+                    if key.upper() != "CHRYSALIS_DATABASE_URL"
+                },
             )
             session = BrowserProcess(process)
             self._sessions[profile.name] = session

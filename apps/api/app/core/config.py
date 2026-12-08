@@ -1,12 +1,29 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PostgresDsn,
+    Secret,
+    field_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+class BrowserSettings(BaseModel):
+    """Carry the launch settings to the browser worker."""
+
+    model_config = ConfigDict(frozen=True)
+
+    state_dir: Path
+    headless: bool | Literal["virtual"]
+    restore_tabs: bool
+
+
 class Settings(BaseSettings):
-    """Load and validate Chrysalis API settings."""
+    """Load the application configuration from environment and dotenv."""
 
     model_config = SettingsConfigDict(
         env_prefix="CHRYSALIS_",
@@ -14,11 +31,13 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         frozen=True,
+        hide_input_in_errors=True,
     )
 
     state_dir: Path = Path(".chrysalis")
     headless: bool | Literal["virtual"] = False
     restore_tabs: bool = True
+    database_url: Secret[PostgresDsn] = Field(exclude=True)
 
     @field_validator("state_dir", mode="before")
     @classmethod
@@ -37,5 +56,24 @@ class Settings(BaseSettings):
     @field_validator("headless", "restore_tabs", mode="before")
     @classmethod
     def normalize_mode(cls, value: object) -> object:
-        """Normalize text before validating boolean and virtual display modes."""
+        """Normalize text before validating display and boolean settings."""
         return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("database_url")
+    @classmethod
+    def validate_database_url(
+        cls, value: Secret[PostgresDsn]
+    ) -> Secret[PostgresDsn]:
+        """Require a PostgreSQL connection URL accepted by libpq."""
+        if value.get_secret_value().scheme not in {"postgres", "postgresql"}:
+            raise ValueError("use a postgres:// or postgresql:// URL")
+        return value
+
+    @property
+    def browser(self) -> BrowserSettings:
+        """Return the configuration sent to the browser worker."""
+        return BrowserSettings(
+            state_dir=self.state_dir,
+            headless=self.headless,
+            restore_tabs=self.restore_tabs,
+        )
