@@ -1,7 +1,17 @@
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from typing import TypedDict
 from uuid import UUID, uuid4
+
+
+class ProfileChanges(TypedDict, total=False):
+    name: str
+    proxy: str | None
+    os_type: str
+    timezone: str | None
+    locale: str | None
+    tags: list[str]
 
 
 def validate_profile_name(value: str) -> str:
@@ -34,10 +44,14 @@ class Profile:
     id: UUID = field(default_factory=uuid4)
     tags: list[str] = field(default_factory=list)
     last_launched_at: datetime | None = None
+    storage_key: str | None = None
 
     def __post_init__(self) -> None:
         """Check that the profile can use a directory under the data root."""
         validate_profile_name(self.name)
+        self.storage_key = validate_profile_name(
+            self.storage_key if self.storage_key is not None else str(self.id)
+        )
 
     def to_dict(self) -> dict:
         """Return the fields used for browser launch and profile storage."""

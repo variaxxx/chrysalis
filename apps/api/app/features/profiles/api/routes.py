@@ -1,11 +1,12 @@
+from typing import cast
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from ....shared.schemas import ErrorResponse
-from ..model import Profile
+from ..model import Profile, ProfileChanges
 from .dependencies import ProfilesDep
-from .schemas import CreateProfile, ProfileResponse, ProfileTags
+from .schemas import CreateProfile, ProfileResponse, ProfileTags, UpdateProfile
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
 
@@ -45,9 +46,30 @@ def list_tags(profiles: ProfilesDep) -> ProfileTags:
     return ProfileTags(tags=profiles.list_tags())
 
 
-@router.put("/{profile_id}/tags", responses={404: {"model": ErrorResponse}})
-def replace_tags(
-    profile_id: UUID, data: ProfileTags, profiles: ProfilesDep
+@router.get("/{profile_id}", responses={404: {"model": ErrorResponse}})
+def get_profile(profile_id: UUID, profiles: ProfilesDep) -> ProfileResponse:
+    """Return one profile by its ID."""
+    return describe(profiles.get(profile_id))
+
+
+@router.patch(
+    "/{profile_id}",
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
+)
+def update_profile(
+    profile_id: UUID, data: UpdateProfile, profiles: ProfilesDep
 ) -> ProfileResponse:
-    """Replace the profile's tag selection."""
-    return describe(profiles.replace_tags(profile_id, data.tags))
+    """Update the provided profile fields, including its tags."""
+    changes = cast(ProfileChanges, data.model_dump(exclude_unset=True))
+    return describe(profiles.update(profile_id, changes))
+
+
+@router.delete(
+    "/{profile_id}",
+    status_code=204,
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
+)
+def delete_profile(profile_id: UUID, profiles: ProfilesDep) -> Response:
+    """Delete a profile after its browser has stopped."""
+    profiles.delete(profile_id)
+    return Response(status_code=204)

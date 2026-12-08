@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from logging import getLogger
 from typing import Literal
+from uuid import UUID
 
 from ....core.config import BrowserSettings
 from ...profiles.model import Profile
@@ -30,14 +31,23 @@ class BrowserLauncher:
     def __init__(self, settings: BrowserSettings) -> None:
         """Initialize the in-memory process registry."""
         self._lock = threading.Lock()
+        self.lifecycle_lock = threading.Lock()
         self._settings = settings
-        self._sessions: dict[str, BrowserProcess] = {}
+        self._sessions: dict[UUID, BrowserProcess] = {}
 
-    def status(self, name: str) -> LaunchStatus:
+    def status(self, profile_id: UUID) -> LaunchStatus:
         """Return the latest session status."""
         with self._lock:
-            session = self._sessions.get(name)
+            session = self._sessions.get(profile_id)
             return session.status if session else "stopped"
+
+    def is_active(self, profile_id: UUID) -> bool:
+        """Check whether the worker is still running or being stopped."""
+        with self._lock:
+            session = self._sessions.get(profile_id)
+            return session is not None and (
+                session.status == "stopping" or session.process.poll() is None
+            )
 
     def start(
         self, profile: Profile, *, on_started: Callable[[datetime], None]
@@ -48,7 +58,7 @@ class BrowserLauncher:
                 "This profile requires an unsupported browser engine"
             )
         with self._lock:
-            session = self._sessions.get(profile.name)
+            session = self._sessions.get(profile.id)
             if session and (
                 session.status == "stopping" or session.process.poll() is None
             ):
@@ -72,7 +82,7 @@ class BrowserLauncher:
                 },
             )
             session = BrowserProcess(process)
-            self._sessions[profile.name] = session
+            self._sessions[profile.id] = session
             threading.Thread(
                 target=self._monitor,
                 args=(session, on_started),
@@ -94,10 +104,10 @@ class BrowserLauncher:
                 session.status = "failed"
             return session.status
 
-    def stop(self, name: str) -> LaunchStatus:
+    def stop(self, profile_id: UUID) -> LaunchStatus:
         """Stop the worker before allowing this profile to launch again."""
         with self._lock:
-            session = self._sessions.get(name)
+            session = self._sessions.get(profile_id)
             if session is None:
                 return "stopped"
             if session.status == "stopping":
@@ -121,8 +131,8 @@ class BrowserLauncher:
 
     def shutdown(self) -> None:
         """Stop all workers on API shutdown."""
-        for name in list(self._sessions):
-            self.stop(name)
+        for profile_id in list(self._sessions):
+            self.stop(profile_id)
 
     def _monitor(
         self,

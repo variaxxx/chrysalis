@@ -4,16 +4,10 @@
 
 ## Локальный запуск
 
-Для API нужна база PostgreSQL и пользователь с правом создавать таблицы в её схеме. Для локальной разработки можно запустить PostgreSQL через Docker.
+Для локальной разработки запустите PostgreSQL через Docker Compose из корня проекта.
 
 ```sh
-docker run -d --name chrysalis-postgres \
-  -p 127.0.0.1:5432:5432 \
-  -e POSTGRES_USER=chrysalis \
-  -e POSTGRES_PASSWORD=chrysalis \
-  -e POSTGRES_DB=chrysalis \
-  -v chrysalis-postgres:/var/lib/postgresql/data \
-  postgres:17
+docker compose up -d --wait postgres
 ```
 
 Укажите адрес базы в `apps/api/.env`. В примере уже настроено подключение к контейнеру выше. Миграции Alembic нужно применять перед первым запуском и после обновлений схемы.
@@ -36,3 +30,28 @@ npm run dev
 ```
 
 Интерфейс доступен по адресу `http://localhost:3000`, документация API — по адресу `http://127.0.0.1:8000/docs`. При другом адресе API скопируйте `apps/web/.env.example` в `apps/web/.env.local` и измените `CHRYSALIS_API_URL`.
+
+## Ядро профилей
+
+В `apps/api/app/features` у каждой фичи есть `api/` с маршрутами, схемами, зависимостями и HTTP-обработчиками ошибок, а также `services/` с операциями приложения. Ошибки объявлены в `errors.py` соответствующей фичи.
+
+Фича `profiles` хранит метаданные профилей в PostgreSQL через `repositories/`. Данные сессий Camoufox остаются в каталоге браузера. В фиче `browser` управление процессами и дочерний модуль находятся в `runtime/`, а работа с отпечатком, локалью и вкладками — в `helpers/`. Роутеры получают сервисы через FastAPI `Depends`.
+
+Создайте профиль через `POST /api/profiles` с телом `{"name":"demo"}`. Подставьте UUID из поля `id` ответа вместо `{profile_id}`: `POST /api/profiles/{profile_id}/browser/start` запускает браузер, `GET /api/profiles/{profile_id}/browser` возвращает его состояние, а `POST /api/profiles/{profile_id}/browser/stop` останавливает его. Управление профилями доступно через Swagger UI.
+
+`GET /api/profiles/{profile_id}` возвращает профиль. Через `PATCH` по тому же адресу можно поменять только переданные поля, например `{"name":"work","tags":["team"]}`. Пустой массив `tags` снимает все теги с профиля. `GET /api/profiles/tags` возвращает доступные теги. `DELETE /api/profiles/{profile_id}` удаляет остановленный профиль из реестра, сохраняя его браузерные файлы на диске.
+
+Бэкенд запускает браузер локально. При запуске он определяет географию выхода через внешний IP-сервис. Запускайте один процесс API на каждое хранилище.
+
+## Настройки API
+
+При запуске бэкенд читает `.env` из рабочего каталога (`apps/api` для команд выше). Переменные окружения имеют приоритет над файлом, а параметры из файла — над значениями по умолчанию. После изменения настроек перезапустите API.
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `CHRYSALIS_DATABASE_URL` | Обязательная | URL подключения к PostgreSQL с префиксом `postgresql://` или `postgres://`. |
+| `CHRYSALIS_STATE_DIR` | `.chrysalis` | Каталог браузерных данных. Относительные пути считаются от рабочего каталога API. |
+| `CHRYSALIS_HEADLESS` | `false` | `true` запускает браузер без окна, `virtual` использует Xvfb на Linux. |
+| `CHRYSALIS_RESTORE_TABS` | `true` | Сохраняет и восстанавливает открытые вкладки профиля. |
+
+Использованы части FoxProfile из коммита `530b993` по [лицензии MIT](apps/api/LICENSE.FoxProfile). В этой версии подключён Camoufox.

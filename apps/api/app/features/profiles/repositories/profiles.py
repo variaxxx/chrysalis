@@ -3,9 +3,11 @@ from uuid import UUID
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from ..model import Profile
+from ..errors import ProfileAlreadyExists
+from ..model import Profile, ProfileChanges
 from .models import ProfileRecord, TagRecord, profile_name_index
 
 
@@ -56,18 +58,42 @@ class ProfileRepository:
                 session.scalars(select(TagRecord.name).order_by(TagRecord.name))
             )
 
-    def replace_tags(
-        self, profile_id: UUID, names: list[str]
+    def update_profile(
+        self, profile_id: UUID, changes: ProfileChanges
     ) -> Profile | None:
-        """Replace all tag links for one profile in a transaction."""
+        """Apply profile settings and tag changes in one transaction."""
+        try:
+            with self._sessions.begin() as session:
+                record = session.get(
+                    ProfileRecord, profile_id, with_for_update=True
+                )
+                if record is None:
+                    return None
+                for field in ("name", "proxy", "os_type", "timezone", "locale"):
+                    if field in changes:
+                        setattr(record, field, changes[field])
+                if "tags" in changes:
+                    record.tags = self._get_or_create_tags(
+                        session, changes["tags"]
+                    )
+                return record.to_profile()
+        except IntegrityError as error:
+            diagnostic = getattr(error.orig, "diag", None)
+            constraint = getattr(diagnostic, "constraint_name", None)
+            if constraint == profile_name_index.name:
+                raise ProfileAlreadyExists("Profile already exists") from error
+            raise
+
+    def delete(self, profile_id: UUID) -> bool:
+        """Remove the profile record and its tag links."""
         with self._sessions.begin() as session:
             record = session.get(
                 ProfileRecord, profile_id, with_for_update=True
             )
             if record is None:
-                return None
-            record.tags = self._get_or_create_tags(session, names)
-            return record.to_profile()
+                return False
+            session.delete(record)
+            return True
 
     def record_launch(self, profile_id: UUID, launched_at: datetime) -> None:
         """Update the last launch time without overwriting a newer event."""

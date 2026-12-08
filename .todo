@@ -1,0 +1,7 @@
+[x] migrate to psql
+[x] migrate to profile uuids
+[x] delete & update & get by id profiles
+[ ] состояния запуска для профилей (сессии)
+[x] enum для timezone и locale
+[x] тэги для профилей
+[ ] конфигурации прокси отдельные

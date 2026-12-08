@@ -4,3 +4,7 @@ class ProfileNotFound(Exception):
 
 class ProfileAlreadyExists(Exception):
     """A profile name is already in use."""
+
+
+class ProfileInUse(Exception):
+    """A running browser still uses the profile."""

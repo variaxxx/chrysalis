@@ -17,15 +17,16 @@ class BrowserService:
 
     def status(self, profile_id: UUID) -> LaunchStatus:
         """Report the session state for an existing profile."""
-        return self._launcher.status(self._profiles.get(profile_id).name)
+        return self._launcher.status(self._profiles.get(profile_id).id)
 
     def start(self, profile_id: UUID) -> LaunchStatus:
         """Launch the browser using the stored profile settings."""
-        return self._launcher.start(
-            self._profiles.get(profile_id),
-            on_started=partial(self._profiles.record_launch, profile_id),
-        )
+        with self._launcher.lifecycle_lock:
+            return self._launcher.start(
+                self._profiles.get(profile_id),
+                on_started=partial(self._profiles.record_launch, profile_id),
+            )
 
     def stop(self, profile_id: UUID) -> LaunchStatus:
         """Stop the session for an existing profile."""
-        return self._launcher.stop(self._profiles.get(profile_id).name)
+        return self._launcher.stop(self._profiles.get(profile_id).id)

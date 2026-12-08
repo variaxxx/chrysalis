@@ -53,6 +53,7 @@ class ProfileRecord(Base):
         Uuid, primary_key=True, server_default=func.gen_random_uuid()
     )
     name: Mapped[str] = mapped_column(Text(collation="C"))
+    storage_key: Mapped[str] = mapped_column(Text(collation="C"), unique=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
@@ -80,6 +81,7 @@ class ProfileRecord(Base):
             engine=self.engine,
             tags=[tag.name for tag in self.tags],
             last_launched_at=self.last_launched_at,
+            storage_key=self.storage_key,
         )
 
 

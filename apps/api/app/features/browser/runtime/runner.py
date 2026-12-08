@@ -178,9 +178,10 @@ async def run_browser(
     locale: str = "",
     *,
     settings: BrowserSettings,
+    storage_key: str,
 ) -> int:
     """Open the profile's persistent browser session."""
-    profile_dir = str(settings.state_dir / "browser-data" / profile_name)
+    profile_dir = str(settings.state_dir / "browser-data" / storage_key)
 
     launch_config = {
         "headless": settings.headless,
@@ -303,6 +304,7 @@ async def _async_main() -> int:
         profile["timezone"] or "",
         profile["locale"] or "",
         settings=BrowserSettings.model_validate(payload["settings"]),
+        storage_key=profile["storage_key"],
     )
 
 

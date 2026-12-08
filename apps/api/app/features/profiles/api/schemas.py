@@ -1,13 +1,20 @@
-import zoneinfo
 from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+)
+from pydantic.json_schema import SkipJsonSchema
 
 from ....shared.proxy import normalize_proxy, parse_proxy
 from ..model import validate_profile_name
+from .enums import LOCALES_BY_CODE, ProfileLocale, ProfileTimezone
 
 TagName = Annotated[
     str,
@@ -25,11 +32,13 @@ class ProfileTags(BaseModel):
 
 
 class CreateProfile(BaseModel):
+    model_config = ConfigDict(use_enum_values=True)
+
     name: str
     proxy: str | None = None
     os_type: Literal["windows", "macos", "linux"] = "windows"
-    timezone: str | None = None
-    locale: str | None = None
+    timezone: ProfileTimezone | None = None
+    locale: ProfileLocale | None = None
     tags: list[TagName] = Field(default_factory=list)
 
     @field_validator("name")
@@ -57,30 +66,34 @@ class CreateProfile(BaseModel):
             raise ValueError("Proxy requires a hostname and a port")
         return normalized
 
-    @field_validator("timezone")
+    @field_validator("timezone", mode="before")
     @classmethod
-    def valid_timezone(cls, value: str | None) -> str | None:
-        """Require a known IANA timezone when configured."""
-        if value:
-            try:
-                zoneinfo.ZoneInfo(value)
-            except zoneinfo.ZoneInfoNotFoundError as error:
-                raise ValueError("Unknown timezone") from error
-        return value or None
+    def valid_timezone(cls, value: str | None) -> ProfileTimezone | None:
+        """Convert an IANA timezone or report an invalid selection."""
+        if value is None or value == "":
+            return None
+        try:
+            return ProfileTimezone(value)
+        except ValueError as error:
+            raise ValueError("Unknown timezone") from error
 
-    @field_validator("locale")
+    @field_validator("locale", mode="before")
     @classmethod
-    def valid_locale(cls, value: str | None) -> str | None:
-        """Validate language and region using the same engine as the worker."""
-        if value:
-            from camoufox.exceptions import LocaleError
-            from camoufox.locales import normalize_locale
+    def valid_locale(cls, value: str | None) -> ProfileLocale | None:
+        """Accept supported locale codes regardless of letter case."""
+        if value is None or value == "":
+            return None
+        if isinstance(value, str) and value.casefold() in LOCALES_BY_CODE:
+            return LOCALES_BY_CODE[value.casefold()]
+        raise ValueError("Unknown locale")
 
-            try:
-                normalize_locale(value)
-            except (LocaleError, ValueError) as error:
-                raise ValueError("Unknown locale") from error
-        return value or None
+
+class UpdateProfile(CreateProfile):
+    """Validate profile fields provided in a partial update."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | SkipJsonSchema[None] = None
 
 
 class ProfileResponse(BaseModel):
