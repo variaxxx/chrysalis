@@ -4,6 +4,8 @@ from datetime import datetime
 from typing import TypedDict
 from uuid import UUID, uuid4
 
+from ..browser.model import SessionStatus
+
 
 class ProfileChanges(TypedDict, total=False):
     name: str
@@ -45,6 +47,8 @@ class Profile:
     tags: list[str] = field(default_factory=list)
     last_launched_at: datetime | None = None
     storage_key: str | None = None
+    browser_status: SessionStatus = "stopped"
+    current_session_id: UUID | None = None
 
     def __post_init__(self) -> None:
         """Check that the profile can use a directory under the data root."""
@@ -59,6 +63,8 @@ class Profile:
         del fields["id"]
         del fields["tags"]
         del fields["last_launched_at"]
+        del fields["browser_status"]
+        del fields["current_session_id"]
         return fields
 
     def browser_payload(self) -> dict:

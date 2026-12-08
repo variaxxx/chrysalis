@@ -60,6 +60,7 @@ class ProfileRecord(Base):
     last_launched_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     proxy_id: Mapped[UUID | None] = mapped_column(
         ForeignKey(
             "proxies.id", name="fk_profiles_proxy_id", ondelete="RESTRICT"
@@ -94,4 +95,5 @@ profile_name_index = Index(
     "uq_profiles_lower_name",
     func.lower(ProfileRecord.name.collate("default")),
     unique=True,
+    postgresql_where=ProfileRecord.deleted_at.is_(None),
 )

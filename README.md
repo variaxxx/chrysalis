@@ -45,6 +45,12 @@ npm run dev
 
 Бэкенд запускает браузер локально. При запуске он определяет географию выхода через внешний IP-сервис. Запускайте один процесс API на каждое хранилище.
 
+## Сессии браузера
+
+`GET /api/profiles/{profile_id}/browser` возвращает текущий статус и объект `session`. Список и карточка профиля содержат `browser_status` и `current_session_id`. История доступна по `GET /api/profiles/{profile_id}/sessions?limit=25&offset=0`, в том числе для удалённого профиля.
+
+`requested_at` — время запроса запуска, `started_at` — время готовности браузера, `ended_at` — время завершения. При аварийном перезапуске API помечает незавершённые сессии как `interrupted` и записывает в `ended_at` время обнаружения прерывания. Сессии создаются с первого запуска после миграции.
+
 ## Прокси
 
 Управляйте прокси через `POST /api/proxies`, `GET /api/proxies` и `GET`, `PATCH`, `DELETE /api/proxies/{proxy_id}`. При создании укажите `name`, `protocol`, `host` и `port`. Для HTTP, HTTPS и SOCKS5 можно указать `username` и `password`. Для SOCKS4 и SOCKS4a предусмотрен `user_id`. SOCKS5 и SOCKS5h передают доменное имя прокси, SOCKS4 использует локальное разрешение IPv4, а SOCKS4a передаёт доменное имя прокси.

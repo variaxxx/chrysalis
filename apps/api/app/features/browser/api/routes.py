@@ -1,10 +1,16 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from ....shared.schemas import ErrorResponse
+from ..model import BrowserSession
 from .dependencies import BrowserDep
-from .schemas import BrowserStatusResponse
+from .schemas import (
+    BrowserSessionPage,
+    BrowserSessionResponse,
+    BrowserStatusResponse,
+)
 
 router = APIRouter(
     prefix="/profiles/{profile_id}/browser",
@@ -12,13 +18,29 @@ router = APIRouter(
     responses={404: {"model": ErrorResponse}},
 )
 
+sessions_router = APIRouter(
+    prefix="/profiles/{profile_id}/sessions",
+    tags=["browser"],
+    responses={404: {"model": ErrorResponse}},
+)
+
+
+def _describe(session: BrowserSession | None) -> BrowserStatusResponse:
+    """Expose the current state or the result of a lifecycle request."""
+    if session is None:
+        return BrowserStatusResponse(status="stopped", session=None)
+    return BrowserStatusResponse(
+        status=session.status,
+        session=BrowserSessionResponse.model_validate(session),
+    )
+
 
 @router.get("")
 def browser_status(
     profile_id: UUID, browser: BrowserDep
 ) -> BrowserStatusResponse:
     """Report the current browser session status."""
-    return BrowserStatusResponse(status=browser.status(profile_id))
+    return _describe(browser.status(profile_id))
 
 
 @router.post(
@@ -28,7 +50,7 @@ def start_browser(
     profile_id: UUID, browser: BrowserDep
 ) -> BrowserStatusResponse:
     """Request a browser launch for the stored profile."""
-    return BrowserStatusResponse(status=browser.start(profile_id))
+    return _describe(browser.start(profile_id))
 
 
 @router.post("/stop")
@@ -36,4 +58,21 @@ def stop_browser(
     profile_id: UUID, browser: BrowserDep
 ) -> BrowserStatusResponse:
     """Stop the profile's browser process."""
-    return BrowserStatusResponse(status=browser.stop(profile_id))
+    return _describe(browser.stop(profile_id))
+
+
+@sessions_router.get("")
+def list_sessions(
+    profile_id: UUID,
+    browser: BrowserDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+) -> BrowserSessionPage:
+    """Return a page of launch history for a current or archived profile."""
+    items, total = browser.history(profile_id, limit=limit, offset=offset)
+    return BrowserSessionPage(
+        items=[BrowserSessionResponse.model_validate(item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )

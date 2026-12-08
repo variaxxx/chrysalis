@@ -9,6 +9,8 @@ from .core.database import database_url
 from .core.schemas import HealthResponse
 from .features.browser.api.exception_handlers import register_browser_errors
 from .features.browser.api.routes import router as browser_router
+from .features.browser.api.routes import sessions_router
+from .features.browser.repositories.sessions import BrowserSessionRepository
 from .features.browser.runtime.launcher import BrowserLauncher
 from .features.profiles.api.exception_handlers import register_profile_errors
 from .features.profiles.api.routes import router as profiles_router
@@ -28,11 +30,14 @@ async def lifespan(app: FastAPI):
         connect_args={"connect_timeout": 5},
     )
     sessions = sessionmaker(engine)
-    launcher = BrowserLauncher(settings.browser)
+    browser_sessions = BrowserSessionRepository(sessions)
+    launcher = BrowserLauncher(settings.browser, browser_sessions)
     app.state.profile_repository = ProfileRepository(sessions)
     app.state.proxy_repository = ProxyRepository(sessions)
     app.state.browser_launcher = launcher
+    app.state.browser_sessions = browser_sessions
     try:
+        browser_sessions.interrupt_unfinished()
         yield
     finally:
         try:
@@ -47,6 +52,7 @@ register_browser_errors(app)
 register_proxy_errors(app)
 app.include_router(profiles_router, prefix="/api")
 app.include_router(browser_router, prefix="/api")
+app.include_router(sessions_router, prefix="/api")
 app.include_router(proxies_router, prefix="/api")
 
 

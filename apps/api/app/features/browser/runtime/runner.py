@@ -1,8 +1,10 @@
 import asyncio
 import contextlib
 import json
+import os
 import signal
 import sys
+import threading
 
 from camoufox.async_api import AsyncCamoufox
 from camoufox.virtdisplay import VirtualDisplay
@@ -12,6 +14,7 @@ from ...proxies.model import ProxyConfig
 from ..helpers import session
 from ..helpers.fingerprint import load_or_create
 from . import display as xvfb
+from .data_lock import lock_browser_data
 from .proxy_bridge import ProxyBridge
 
 _shutdown = asyncio.Event()
@@ -272,6 +275,9 @@ async def run_browser(
 
             return 0
 
+    except ProxyUnreachable:
+        _safe_print("BROWSER_ERROR:proxy_unreachable")
+        return 1
     except asyncio.CancelledError:
         _safe_print("LAUNCH_CANCELLED")
         return 1
@@ -288,21 +294,57 @@ async def run_browser(
             xvfb.clear()
 
 
+async def _run_payload(payload: dict) -> int:
+    """Launch the browser from the worker bootstrap data."""
+    profile, proxy = payload["profile"], payload["proxy"]
+    settings = BrowserSettings.model_validate(payload["settings"])
+    storage_key = profile["storage_key"]
+    with lock_browser_data(settings.state_dir / "browser-data" / storage_key):
+        return await run_browser(
+            profile["name"],
+            ProxyConfig.model_validate(proxy) if proxy is not None else None,
+            profile["os_type"],
+            profile["timezone"] or "",
+            profile["locale"] or "",
+            settings=settings,
+            storage_key=storage_key,
+        )
+
+
+def _watch_parent(loop: asyncio.AbstractEventLoop, lost: asyncio.Event) -> None:
+    """Detect EOF when the launcher exits or requests a stop."""
+    try:
+        while os.read(sys.stdin.fileno(), 1):
+            pass
+    except OSError:
+        pass
+    with contextlib.suppress(RuntimeError):
+        loop.call_soon_threadsafe(lost.set)
+
+
 async def _async_main() -> int:
+    """Watch the parent's pipe while the browser is starting or running."""
     loop = asyncio.get_running_loop()
     _setup_signals(loop)
-    payload = json.load(sys.stdin)
-    profile = payload["profile"]
-    proxy = payload["proxy"]
-    return await run_browser(
-        profile["name"],
-        ProxyConfig.model_validate(proxy) if proxy is not None else None,
-        profile["os_type"],
-        profile["timezone"] or "",
-        profile["locale"] or "",
-        settings=BrowserSettings.model_validate(payload["settings"]),
-        storage_key=profile["storage_key"],
-    )
+    header = sys.stdin.readline()
+    if not header:
+        return 1
+    payload = json.loads(header)
+    lost = asyncio.Event()
+    threading.Thread(target=_watch_parent, args=(loop, lost), daemon=True).start()
+    parent_task = asyncio.create_task(lost.wait())
+    browser_task = asyncio.create_task(_run_payload(payload))
+    try:
+        done, _ = await asyncio.wait(
+            (parent_task, browser_task), return_when=asyncio.FIRST_COMPLETED
+        )
+        if parent_task in done and not browser_task.done():
+            _shutdown.set()
+            return await asyncio.wait_for(browser_task, timeout=5)
+        return browser_task.result()
+    finally:
+        parent_task.cancel()
+        await asyncio.gather(parent_task, return_exceptions=True)
 
 
 if __name__ == "__main__":

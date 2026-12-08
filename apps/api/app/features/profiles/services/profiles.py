@@ -1,8 +1,7 @@
-from datetime import datetime
 from uuid import UUID
 
 from ...browser.runtime.launcher import BrowserLauncher
-from ..errors import ProfileAlreadyExists, ProfileInUse, ProfileNotFound
+from ..errors import ProfileAlreadyExists, ProfileNotFound
 from ..model import Profile, ProfileChanges
 from ..repositories.profiles import ProfileRepository
 
@@ -50,13 +49,5 @@ class ProfileService:
     def delete(self, profile_id: UUID) -> None:
         """Remove a profile after checking for an active browser."""
         with self._launcher.lifecycle_lock:
-            if self._launcher.is_active(profile_id):
-                raise ProfileInUse(
-                    "Stop the browser before deleting this profile"
-                )
             if not self._repository.delete(profile_id):
                 raise ProfileNotFound("Profile not found")
-
-    def record_launch(self, profile_id: UUID, launched_at: datetime) -> None:
-        """Persist the time when the browser became ready."""
-        self._repository.record_launch(profile_id, launched_at)

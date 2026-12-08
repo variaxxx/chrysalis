@@ -1,13 +1,15 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from ...browser.model import ACTIVE_SESSION_STATUSES
+from ...browser.repositories.models import BrowserSessionRecord
 from ...proxies.errors import ProxyNotFound
-from ..errors import ProfileAlreadyExists
+from ..errors import ProfileAlreadyExists, ProfileInUse
 from ..model import Profile, ProfileChanges
 from .models import ProfileRecord, TagRecord, profile_name_index
 
@@ -27,22 +29,30 @@ class ProfileRepository:
             session.connection(
                 execution_options={"isolation_level": "REPEATABLE READ"}
             )
+            visible = ProfileRecord.deleted_at.is_(None)
             total = session.execute(
-                select(func.count()).select_from(ProfileRecord)
+                select(func.count()).select_from(ProfileRecord).where(visible)
             ).scalar_one()
             records = session.scalars(
                 select(ProfileRecord)
+                .where(visible)
                 .order_by(ProfileRecord.created_at, ProfileRecord.id)
                 .offset(offset)
                 .limit(limit)
             )
-            return [record.to_profile() for record in records], total
+            profiles = [record.to_profile() for record in records]
+            self._add_session_states(session, profiles)
+            return profiles, total
 
     def get(self, profile_id: UUID) -> Profile | None:
         """Find a profile by its primary key."""
         with self._sessions() as session:
             record = session.get(ProfileRecord, profile_id)
-            return record.to_profile() if record is not None else None
+            if record is None or record.deleted_at is not None:
+                return None
+            profile = record.to_profile()
+            self._add_session_states(session, [profile])
+            return profile
 
     def add(self, profile: Profile) -> bool:
         """Atomically enforce case-insensitive profile name uniqueness."""
@@ -83,7 +93,7 @@ class ProfileRepository:
                 record = session.get(
                     ProfileRecord, profile_id, with_for_update=True
                 )
-                if record is None:
+                if record is None or record.deleted_at is not None:
                     return None
                 for field in (
                     "name",
@@ -98,36 +108,60 @@ class ProfileRepository:
                     record.tags = self._get_or_create_tags(
                         session, changes["tags"]
                     )
-                return record.to_profile()
+                profile = record.to_profile()
+                self._add_session_states(session, [profile])
+                return profile
         except IntegrityError as error:
             _raise_profile_conflict(error)
             raise
 
     def delete(self, profile_id: UUID) -> bool:
-        """Remove the profile record and its tag links."""
+        """Archive the profile so its session history remains accessible."""
         with self._sessions.begin() as session:
             record = session.get(
                 ProfileRecord, profile_id, with_for_update=True
             )
-            if record is None:
+            if record is None or record.deleted_at is not None:
                 return False
-            session.delete(record)
+            active = session.scalar(
+                select(BrowserSessionRecord.id).where(
+                    BrowserSessionRecord.profile_id == profile_id,
+                    BrowserSessionRecord.status.in_(ACTIVE_SESSION_STATUSES),
+                )
+            )
+            if active is not None:
+                raise ProfileInUse(
+                    "Stop the browser before deleting this profile"
+                )
+            record.deleted_at = datetime.now(timezone.utc)
+            record.proxy_id = None
+            record.tags.clear()
             return True
 
-    def record_launch(self, profile_id: UUID, launched_at: datetime) -> None:
-        """Update the last launch time without overwriting a newer event."""
-        with self._sessions.begin() as session:
-            session.execute(
-                update(ProfileRecord)
-                .where(
-                    ProfileRecord.id == profile_id,
-                    or_(
-                        ProfileRecord.last_launched_at.is_(None),
-                        ProfileRecord.last_launched_at < launched_at,
+    @staticmethod
+    def _add_session_states(session: Session, profiles: list[Profile]) -> None:
+        """Load current states for a page of profiles in one query."""
+        if not profiles:
+            return
+        states = {
+            row.profile_id: row
+            for row in session.execute(
+                select(
+                    BrowserSessionRecord.profile_id,
+                    BrowserSessionRecord.id,
+                    BrowserSessionRecord.status,
+                ).where(
+                    BrowserSessionRecord.profile_id.in_(
+                        [p.id for p in profiles]
                     ),
+                    BrowserSessionRecord.status.in_(ACTIVE_SESSION_STATUSES),
                 )
-                .values(last_launched_at=launched_at)
             )
+        }
+        for profile in profiles:
+            if (state := states.get(profile.id)) is not None:
+                profile.browser_status = state.status
+                profile.current_session_id = state.id
 
     @staticmethod
     def _get_or_create_tags(

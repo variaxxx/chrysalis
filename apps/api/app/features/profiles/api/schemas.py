@@ -11,6 +11,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from ...browser.model import SessionStatus
 from ..model import validate_profile_name
 from .enums import LOCALES_BY_CODE, ProfileLocale, ProfileTimezone
 
@@ -86,6 +87,8 @@ class ProfileResponse(BaseModel):
     has_proxy: bool
     tags: list[str]
     last_launched_at: datetime | None
+    browser_status: SessionStatus
+    current_session_id: UUID | None
 
 
 class ProfilePage(BaseModel):

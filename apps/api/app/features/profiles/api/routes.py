@@ -30,6 +30,8 @@ def describe(profile: Profile) -> ProfileResponse:
         has_proxy=profile.proxy_id is not None,
         tags=profile.tags,
         last_launched_at=profile.last_launched_at,
+        browser_status=profile.browser_status,
+        current_session_id=profile.current_session_id,
     )
 
 
