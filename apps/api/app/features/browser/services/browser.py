@@ -1,3 +1,6 @@
+from functools import partial
+from uuid import UUID
+
 from ...profiles.services.profiles import ProfileService
 from ..runtime.launcher import BrowserLauncher, LaunchStatus
 
@@ -12,14 +15,17 @@ class BrowserService:
         self._profiles = profiles
         self._launcher = launcher
 
-    def status(self, name: str) -> LaunchStatus:
+    def status(self, profile_id: UUID) -> LaunchStatus:
         """Report the session state for an existing profile."""
-        return self._launcher.status(self._profiles.get(name).name)
+        return self._launcher.status(self._profiles.get(profile_id).name)
 
-    def start(self, name: str) -> LaunchStatus:
+    def start(self, profile_id: UUID) -> LaunchStatus:
         """Launch the browser using the stored profile settings."""
-        return self._launcher.start(self._profiles.get(name))
+        return self._launcher.start(
+            self._profiles.get(profile_id),
+            on_started=partial(self._profiles.record_launch, profile_id),
+        )
 
-    def stop(self, name: str) -> LaunchStatus:
+    def stop(self, profile_id: UUID) -> LaunchStatus:
         """Stop the session for an existing profile."""
-        return self._launcher.stop(self._profiles.get(name).name)
+        return self._launcher.stop(self._profiles.get(profile_id).name)

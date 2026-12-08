@@ -1,11 +1,27 @@
 import zoneinfo
-from typing import Literal
+from datetime import datetime
+from typing import Annotated, Literal
 from urllib.parse import urlparse
+from uuid import UUID
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from ....shared.proxy import normalize_proxy, parse_proxy
 from ..model import validate_profile_name
+
+TagName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=64,
+        pattern=r"^[^\x00-\x1f\x7f]+$",
+    ),
+]
+
+
+class ProfileTags(BaseModel):
+    tags: list[TagName]
 
 
 class CreateProfile(BaseModel):
@@ -14,6 +30,7 @@ class CreateProfile(BaseModel):
     os_type: Literal["windows", "macos", "linux"] = "windows"
     timezone: str | None = None
     locale: str | None = None
+    tags: list[TagName] = Field(default_factory=list)
 
     @field_validator("name")
     @classmethod
@@ -67,9 +84,12 @@ class CreateProfile(BaseModel):
 
 
 class ProfileResponse(BaseModel):
+    id: UUID
     name: str
     os_type: str
     timezone: str | None
     locale: str | None
     engine: str
     has_proxy: bool
+    tags: list[str]
+    last_launched_at: datetime | None

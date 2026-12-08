@@ -1,5 +1,7 @@
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from uuid import UUID, uuid4
 
 
 def validate_profile_name(value: str) -> str:
@@ -29,11 +31,18 @@ class Profile:
     timezone: str | None = None
     locale: str | None = None
     engine: str = "camoufox"
+    id: UUID = field(default_factory=uuid4)
+    tags: list[str] = field(default_factory=list)
+    last_launched_at: datetime | None = None
 
     def __post_init__(self) -> None:
         """Check that the profile can use a directory under the data root."""
         validate_profile_name(self.name)
 
     def to_dict(self) -> dict:
-        """Serialize the stored profile fields."""
-        return asdict(self)
+        """Return the fields used for browser launch and profile storage."""
+        fields = asdict(self)
+        del fields["id"]
+        del fields["tags"]
+        del fields["last_launched_at"]
+        return fields

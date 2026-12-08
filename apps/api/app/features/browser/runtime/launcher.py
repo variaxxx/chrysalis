@@ -3,7 +3,10 @@ import os
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from logging import getLogger
 from typing import Literal
 
 from ....core.config import BrowserSettings
@@ -12,6 +15,7 @@ from ..errors import UnsupportedBrowserEngine
 from .display import stop_for_runner
 
 LaunchStatus = Literal["starting", "running", "stopping", "stopped", "failed"]
+logger = getLogger(__name__)
 
 
 @dataclass
@@ -35,7 +39,9 @@ class BrowserLauncher:
             session = self._sessions.get(name)
             return session.status if session else "stopped"
 
-    def start(self, profile: Profile) -> LaunchStatus:
+    def start(
+        self, profile: Profile, *, on_started: Callable[[datetime], None]
+    ) -> LaunchStatus:
         """Start the worker and return immediately while the browser loads."""
         if profile.engine != "camoufox":
             raise UnsupportedBrowserEngine(
@@ -68,7 +74,9 @@ class BrowserLauncher:
             session = BrowserProcess(process)
             self._sessions[profile.name] = session
             threading.Thread(
-                target=self._monitor, args=(session,), daemon=True
+                target=self._monitor,
+                args=(session, on_started),
+                daemon=True,
             ).start()
             try:
                 if process.stdin is not None:
@@ -116,7 +124,11 @@ class BrowserLauncher:
         for name in list(self._sessions):
             self.stop(name)
 
-    def _monitor(self, session: BrowserProcess) -> None:
+    def _monitor(
+        self,
+        session: BrowserProcess,
+        on_started: Callable[[datetime], None],
+    ) -> None:
         """Read the worker's stdout protocol and reap the process on exit."""
         process = session.process
         if process.stdout is not None:
@@ -124,8 +136,16 @@ class BrowserLauncher:
                 for line in stream:
                     if line.strip() == "BROWSER_STARTED":
                         with self._lock:
-                            if session.status == "starting":
-                                session.status = "running"
+                            if session.status != "starting":
+                                continue
+                            launched_at = datetime.now(timezone.utc)
+                            session.status = "running"
+                        try:
+                            on_started(launched_at)
+                        except Exception:
+                            logger.exception(
+                                "Could not save browser launch time"
+                            )
         code = process.wait()
         with self._lock:
             stop_for_runner(process.pid)
