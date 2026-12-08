@@ -1,0 +1,39 @@
+import re
+from dataclasses import asdict, dataclass
+
+
+def validate_profile_name(value: str) -> str:
+    """Validate a name before using it as a profile directory."""
+    if (
+        not value
+        or len(value) > 64
+        or value != value.strip()
+        or value.endswith(".")
+    ):
+        raise ValueError("Invalid profile name")
+    if re.search(r'[<>:"/\\|?*\x00-\x1f\x7f]', value):
+        raise ValueError("Profile name contains invalid characters")
+    if re.fullmatch(
+        r"CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]", value.split(".", 1)[0].upper()
+    ):
+        raise ValueError("Reserved profile name")
+    return value
+
+
+@dataclass
+class Profile:
+    name: str
+    proxy: str | None = None
+    os_type: str = "windows"
+    # None = follow the proxy's exit IP (Camoufox geoip); set to pin a value.
+    timezone: str | None = None
+    locale: str | None = None
+    engine: str = "camoufox"
+
+    def __post_init__(self) -> None:
+        """Check that the profile can use a directory under the data root."""
+        validate_profile_name(self.name)
+
+    def to_dict(self) -> dict:
+        """Serialize the stored profile fields."""
+        return asdict(self)

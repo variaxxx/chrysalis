@@ -1,0 +1,6 @@
+class ProfileNotFound(Exception):
+    """A stored profile could not be found."""
+
+
+class ProfileAlreadyExists(Exception):
+    """A profile name is already in use."""
