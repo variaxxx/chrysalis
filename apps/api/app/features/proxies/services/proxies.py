@@ -1,5 +1,8 @@
 from uuid import UUID
 
+from starlette.concurrency import run_in_threadpool
+
+from ..helpers.check import ProxyCheck, check_proxy
 from ..model import ProxyConfig
 from ..repositories.models import ProxyRecord
 from ..repositories.proxies import ProxyRepository
@@ -31,3 +34,8 @@ class ProxyService:
     def delete(self, proxy_id: UUID) -> None:
         """Delete an unassigned proxy."""
         self._repository.delete(proxy_id)
+
+    async def check(self, proxy_id: UUID) -> ProxyCheck:
+        """Check reachability and geography using the stored settings."""
+        record = await run_in_threadpool(self.get, proxy_id)
+        return await check_proxy(record.to_config())

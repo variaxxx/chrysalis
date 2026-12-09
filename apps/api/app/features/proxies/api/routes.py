@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Response
 
 from ....shared.schemas import ErrorResponse
+from ..helpers.check import ProxyCheck
 from ..model import ProxyConfig
 from .dependencies import ProxiesDep
 from .schemas import CreateProxy, ProxyResponse, UpdateProxy
@@ -29,6 +30,15 @@ def create_proxy(data: CreateProxy, proxies: ProxiesDep) -> ProxyResponse:
 def get_proxy(proxy_id: UUID, proxies: ProxiesDep) -> ProxyResponse:
     """Return one proxy without its password."""
     return ProxyResponse.from_record(proxies.get(proxy_id))
+
+
+@router.post("/{proxy_id}/check", responses={404: {"model": ErrorResponse}})
+async def check_proxy(
+    proxy_id: UUID, proxies: ProxiesDep, response: Response
+) -> ProxyCheck:
+    """Return the exit IP, connection timing and available GeoIP data."""
+    response.headers["Cache-Control"] = "no-store"
+    return await proxies.check(proxy_id)
 
 
 @router.patch(
