@@ -8,3 +8,7 @@ class ProfileAlreadyExists(Exception):
 
 class ProfileInUse(Exception):
     """A running browser still uses the profile."""
+
+
+class InvalidProfileArchive(Exception):
+    """A ZIP cannot be imported as a browser profile."""

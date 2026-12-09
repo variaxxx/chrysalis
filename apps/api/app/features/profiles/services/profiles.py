@@ -1,6 +1,13 @@
+from collections.abc import Generator
+from contextlib import contextmanager
+from pathlib import Path
+from shutil import rmtree
+from tempfile import TemporaryDirectory
+from typing import BinaryIO
 from uuid import UUID
 
 from ....core.config import BrowserSettings
+from ...browser.helpers import cookies
 from ...browser.helpers.fingerprint import (
     FingerprintSummary,
     reset_fingerprint,
@@ -9,6 +16,8 @@ from ...browser.helpers.fingerprint import (
 from ...browser.runtime.data_lock import BrowserDataLocked, lock_browser_data
 from ...browser.runtime.launcher import BrowserLauncher
 from ..errors import ProfileAlreadyExists, ProfileInUse, ProfileNotFound
+from ..helpers.export import ProfileArchive, build_profile_archive
+from ..helpers.import_archive import unpack_profile_archive
 from ..model import Profile, ProfileChanges
 from ..repositories.profiles import ProfileRepository
 
@@ -70,6 +79,89 @@ class ProfileService:
             profile.storage_key or str(profile.id)
         )
         return summarize_fingerprint(directory)
+
+    def export(self, profile_id: UUID) -> ProfileArchive:
+        """Snapshot a stopped profile without racing a browser launch."""
+        with self._launcher.lifecycle_lock:
+            profile = self.get(profile_id)
+            if profile.current_session_id is not None:
+                raise ProfileInUse(
+                    "Stop the browser before exporting this profile"
+                )
+            directory = self._settings.profile_directory(
+                profile.storage_key or str(profile.id)
+            )
+            if directory.is_symlink() or not directory.exists():
+                return build_profile_archive(profile, directory)
+            try:
+                with lock_browser_data(directory):
+                    return build_profile_archive(profile, directory)
+            except BrowserDataLocked as error:
+                raise ProfileInUse("Browser data is still in use") from error
+
+    def import_archive(self, stream: BinaryIO, name: str | None) -> Profile:
+        """Restore browser data under a new profile ID."""
+        browser_data = self._settings.state_dir / "browser-data"
+        browser_data.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".import-", dir=browser_data) as staging:
+            extracted = Path(staging) / "browser-data"
+            profile = unpack_profile_archive(stream, extracted, name)
+            target = self._settings.profile_directory(str(profile.id))
+            with self._launcher.lifecycle_lock:
+                if target.exists() or target.is_symlink():
+                    raise FileExistsError(
+                        "Profile data directory already exists"
+                    )
+                extracted.rename(target)
+                try:
+                    return self.create(profile)
+                except BaseException:
+                    rmtree(target)
+                    raise
+
+    def export_cookies(
+        self, profile_id: UUID, domains: list[str]
+    ) -> list[dict]:
+        """Read cookies while the profile has no running browser."""
+        with self._cookie_data(profile_id, create=False) as (
+            profile,
+            directory,
+        ):
+            return cookies.export_cookies(directory, profile.os_type, domains)
+
+    def import_cookies(self, profile_id: UUID, entries: list[dict]) -> None:
+        """Merge cookies while the profile has no running browser."""
+        with self._cookie_data(profile_id, create=bool(entries)) as (
+            profile,
+            directory,
+        ):
+            if entries:
+                cookies.import_cookies(directory, profile.os_type, entries)
+
+    @contextmanager
+    def _cookie_data(
+        self, profile_id: UUID, *, create: bool
+    ) -> Generator[tuple[Profile, Path], None, None]:
+        """Hold the profile data lock for an offline cookie operation."""
+        with self._launcher.lifecycle_lock:
+            profile = self.get(profile_id)
+            if profile.current_session_id is not None:
+                raise ProfileInUse(
+                    "Stop the browser before accessing its cookies"
+                )
+            directory = self._settings.profile_directory(
+                profile.storage_key or str(profile.id)
+            )
+            if directory.is_symlink():
+                raise cookies.CookieStoreError("Invalid browser data directory")
+            if not create and not directory.exists():
+                yield profile, directory
+                return
+            try:
+                with lock_browser_data(directory):
+                    yield profile, directory
+            except BrowserDataLocked as error:
+                raise ProfileInUse("Browser data is still in use") from error
 
     def reset_fingerprint(self, profile_id: UUID) -> None:
         """Clear the stored fingerprint while no worker can use the data."""

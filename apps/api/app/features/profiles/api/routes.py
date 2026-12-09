@@ -1,10 +1,17 @@
+from tempfile import SpooledTemporaryFile
 from typing import Annotated, cast
+from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi.responses import StreamingResponse
+from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from ....shared.schemas import ErrorResponse
+from ..helpers.import_archive import MAX_ARCHIVE_BYTES
 from ..model import Profile, ProfileChanges
+from .cookies import router as cookies_router
 from .dependencies import ProfilesDep
 from .schemas import (
     CreateProfile,
@@ -16,6 +23,7 @@ from .schemas import (
 )
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
+router.include_router(cookies_router)
 
 
 def describe(profile: Profile) -> ProfileResponse:
@@ -64,6 +72,52 @@ def create_profile(
     return describe(profiles.create(Profile(**data.model_dump())))
 
 
+@router.post(
+    "/import",
+    status_code=201,
+    responses={
+        400: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        413: {"model": ErrorResponse},
+        415: {"model": ErrorResponse},
+    },
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/zip": {
+                    "schema": {"type": "string", "format": "binary"}
+                }
+            },
+        }
+    },
+)
+async def import_profile(
+    request: Request,
+    profiles: ProfilesDep,
+    name: Annotated[str | None, Query(max_length=64)] = None,
+) -> ProfileResponse:
+    """Create a profile from the ZIP returned by the export endpoint."""
+    content_type = request.headers.get("content-type", "").split(";", 1)[0]
+    if content_type.strip().lower() not in {
+        "application/zip",
+        "application/octet-stream",
+    }:
+        raise HTTPException(415, "Send the ZIP archive as the request body")
+    with SpooledTemporaryFile(max_size=4 * 1024**2, mode="w+b") as archive:
+        size = 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > MAX_ARCHIVE_BYTES:
+                raise HTTPException(413, "Profile archive exceeds 2 GiB")
+            await run_in_threadpool(archive.write, chunk)
+        await run_in_threadpool(archive.seek, 0)
+        profile = await run_in_threadpool(
+            profiles.import_archive, archive, name
+        )
+    return describe(profile)
+
+
 @router.get("/tags")
 def list_tags(profiles: ProfilesDep) -> ProfileTags:
     """List the tags available for profile assignment."""
@@ -74,6 +128,39 @@ def list_tags(profiles: ProfilesDep) -> ProfileTags:
 def get_profile(profile_id: UUID, profiles: ProfilesDep) -> ProfileResponse:
     """Return one profile by its ID."""
     return describe(profiles.get(profile_id))
+
+
+@router.get(
+    "/{profile_id}/export",
+    response_class=StreamingResponse,
+    responses={
+        200: {
+            "content": {
+                "application/zip": {
+                    "schema": {"type": "string", "format": "binary"}
+                }
+            }
+        },
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+    },
+)
+def export_profile(
+    profile_id: UUID, profiles: ProfilesDep
+) -> StreamingResponse:
+    """Download a ZIP snapshot of a stopped browser profile."""
+    archive = profiles.export(profile_id)
+    filename = quote(archive.filename, safe="")
+    return StreamingResponse(
+        archive.chunks(),
+        media_type="application/zip",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
+            "Content-Length": str(archive.size),
+        },
+        background=BackgroundTask(archive.stream.close),
+    )
 
 
 @router.get(
