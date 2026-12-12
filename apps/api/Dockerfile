@@ -26,7 +26,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.9.26 /uv /usr/local/bin/uv
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates fonts-dejavu-core libasound2 libdbus-glib-1-2 \
-        libgtk-3-0 libx11-xcb1 libxt6 novnc openbox \
+        libgtk-3-0 libx11-xcb1 libxt6 openbox \
         tigervnc-standalone-server x11-utils xauth xfonts-base xvfb \
     && rm -rf /var/lib/apt/lists/*
 

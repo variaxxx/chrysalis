@@ -66,9 +66,3 @@ class Profile:
         del fields["browser_status"]
         del fields["current_session_id"]
         return fields
-
-    def browser_payload(self) -> dict:
-        """Send launch settings without database identifiers."""
-        fields = self.to_dict()
-        del fields["proxy_id"]
-        return fields

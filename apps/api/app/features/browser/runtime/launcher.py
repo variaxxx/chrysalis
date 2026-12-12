@@ -1,11 +1,12 @@
-import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from logging import getLogger
@@ -22,12 +23,19 @@ from ..errors import BrowserSessionLimit, UnsupportedBrowserEngine
 from ..model import EndReason, StopReason
 from ..repositories.sessions import BrowserSessionRepository
 from .display import stop_for_runner
+from .protocol import (
+    BROWSER_STARTED,
+    DISPLAY_UNAVAILABLE,
+    PROXY_UNREACHABLE,
+    WorkerLaunchRequest,
+    WorkerProfile,
+)
 from .xvnc import cleanup_worker, is_private_socket
 
 logger = getLogger(__name__)
 WORKER_ERRORS: dict[str, EndReason] = {
-    "BROWSER_ERROR:proxy_unreachable": "proxy_unreachable",
-    "BROWSER_ERROR:display_unavailable": "display_unavailable",
+    PROXY_UNREACHABLE: "proxy_unreachable",
+    DISPLAY_UNAVAILABLE: "display_unavailable",
 }
 
 
@@ -41,6 +49,7 @@ class BrowserStream:
 
 @dataclass
 class BrowserProcess:
+    profile_id: UUID
     process: subprocess.Popen[str]
     xvnc_directory: Path | None
     stream_token: str = field(default_factory=lambda: token_urlsafe(32))
@@ -56,20 +65,34 @@ class BrowserLauncher:
         self, settings: BrowserSettings, sessions: BrowserSessionRepository
     ) -> None:
         """Initialize the worker registry for this API process."""
-        self._lock = threading.Lock()
-        self.lifecycle_lock = threading.Lock()
+        self._lock = threading.Condition()
         self._settings = settings
         self._sessions = sessions
         self._workers: dict[UUID, BrowserProcess] = {}
+        self._pending: set[UUID] = set()
+        self._closing = False
 
-    def check_capacity(self) -> None:
-        """Check Xvnc capacity while the caller holds the lifecycle lock."""
+    @contextmanager
+    def reserve_slot(self, profile_id: UUID) -> Generator[None, None, None]:
+        """Claim capacity before a launch is recorded in PostgreSQL."""
         with self._lock:
+            if self._closing:
+                raise BrowserSessionLimit("Browser launcher is shutting down")
+            active = self._pending | {
+                worker.profile_id for worker in self._workers.values()
+            }
             if (
                 self._settings.headless == "xvnc"
-                and len(self._workers) >= self._settings.xvnc_max_sessions
+                and len(active) >= self._settings.xvnc_max_sessions
             ):
                 raise BrowserSessionLimit("All TigerVNC sessions are in use")
+            self._pending.add(profile_id)
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._pending.remove(profile_id)
+                self._lock.notify_all()
 
     def stream(self, session_id: UUID) -> BrowserStream | None:
         """Resolve the socket and token only for a live Xvnc worker."""
@@ -96,12 +119,19 @@ class BrowserLauncher:
             raise UnsupportedBrowserEngine(
                 "This profile requires an unsupported browser engine"
             )
+        worker_profile = WorkerProfile.model_validate(profile)
         directory = None
         if self._settings.headless == "xvnc" and sys.platform == "linux":
             directory = Path(
                 tempfile.mkdtemp(prefix="chrysalis-xvnc-", dir="/tmp")
             )
         try:
+            request = WorkerLaunchRequest(
+                profile=worker_profile,
+                proxy=proxy,
+                settings=self._settings,
+                xvnc_directory=directory,
+            ).model_dump_json()
             process = subprocess.Popen(
                 [sys.executable, "-m", "app.features.browser.runtime.runner"],
                 stdin=subprocess.PIPE,
@@ -117,30 +147,32 @@ class BrowserLauncher:
                     if key.upper() != "CHRYSALIS_DATABASE_URL"
                 },
             )
-        except OSError:
+        except (OSError, ValueError):
             if directory is not None:
                 directory.rmdir()
             raise
-        worker = BrowserProcess(process, directory)
+        worker = BrowserProcess(profile.id, process, directory)
         with self._lock:
             self._workers[session_id] = worker
-        threading.Thread(
-            target=self._monitor, args=(session_id, worker), daemon=True
-        ).start()
+        try:
+            threading.Thread(
+                target=self._monitor, args=(session_id, worker), daemon=True
+            ).start()
+        except RuntimeError as error:
+            self._stop_process(worker)
+            self._cleanup_worker(worker)
+            with self._lock:
+                self._workers.pop(session_id)
+            raise OSError("Could not start browser worker monitor") from error
         try:
             if process.stdin is not None:
-                payload = {
-                    "profile": profile.browser_payload(),
-                    "proxy": proxy.worker_payload() if proxy else None,
-                    "settings": self._settings.model_dump(mode="json"),
-                    "xvnc_directory": str(directory) if directory else None,
-                }
-                process.stdin.write(json.dumps(payload) + "\n")
+                process.stdin.write(request + "\n")
                 process.stdin.flush()
         except (BrokenPipeError, OSError, ValueError):
             # The monitor owns the exit transition even if the worker exits
             # before reading the bootstrap payload.
             logger.debug("Browser worker closed its bootstrap pipe")
+            self._close_input(process)
 
     def stop(self, session_id: UUID, reason: StopReason = "user_stop") -> None:
         """Stop the worker and wait until its exit is recorded."""
@@ -148,20 +180,17 @@ class BrowserLauncher:
             worker = self._workers.get(session_id)
             if worker is None:
                 return
-            worker.stop_reason = worker.stop_reason or reason
-        try:
-            self._sessions.mark_stopping(session_id)
-        except SQLAlchemyError:
-            logger.exception("Could not save stop request for %s", session_id)
-        process = worker.process
-        if process.poll() is None:
-            self._close_input(process)
+            first_stop = worker.stop_reason is None
+            if first_stop:
+                worker.stop_reason = reason
+        if first_stop:
             try:
-                process.wait(timeout=12)
-            except subprocess.TimeoutExpired:
-                with suppress(ProcessLookupError):
-                    process.kill()
-                process.wait()
+                self._sessions.mark_stopping(session_id)
+            except SQLAlchemyError:
+                logger.exception(
+                    "Could not save stop request for %s", session_id
+                )
+            self._stop_process(worker)
         if not worker.finished.wait(timeout=5):
             logger.warning(
                 "Browser session %s is still being cleaned up", session_id
@@ -169,21 +198,46 @@ class BrowserLauncher:
 
     def shutdown(self) -> None:
         """Stop all workers before the database pool is disposed."""
-        with self.lifecycle_lock:
-            with self._lock:
-                session_ids = list(self._workers)
-            with ThreadPoolExecutor() as pool:
-                stops = {
-                    id_: pool.submit(self.stop, id_, "api_shutdown")
-                    for id_ in session_ids
-                }
-                for session_id, stop in stops.items():
-                    try:
-                        stop.result()
-                    except (OSError, SQLAlchemyError):
-                        logger.exception(
-                            "Could not stop browser session %s", session_id
-                        )
+        with self._lock:
+            self._closing = True
+            self._lock.wait_for(lambda: not self._pending)
+            session_ids = list(self._workers)
+        with ThreadPoolExecutor() as pool:
+            stops = {
+                id_: pool.submit(self.stop, id_, "api_shutdown")
+                for id_ in session_ids
+            }
+            for session_id, stop in stops.items():
+                try:
+                    stop.result()
+                except (OSError, SQLAlchemyError):
+                    logger.exception(
+                        "Could not stop browser session %s", session_id
+                    )
+
+    def _stop_process(self, worker: BrowserProcess) -> None:
+        """Close the worker pipe and force termination if it stalls."""
+        process = worker.process
+        if process.poll() is not None:
+            return
+        self._close_input(process)
+        try:
+            process.wait(timeout=12)
+        except subprocess.TimeoutExpired:
+            with suppress(ProcessLookupError):
+                if worker.xvnc_directory is not None:
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+            process.wait()
+
+    @staticmethod
+    def _cleanup_worker(worker: BrowserProcess) -> None:
+        """Remove the resources owned by the exited worker."""
+        if worker.xvnc_directory is not None:
+            cleanup_worker(worker.xvnc_directory, worker.process.pid)
+        else:
+            stop_for_runner(worker.process.pid)
 
     @staticmethod
     def _close_input(process: subprocess.Popen[str]) -> None:
@@ -202,18 +256,26 @@ class BrowserLauncher:
                 with process.stdout as stream:
                     for line in stream:
                         event = line.strip()
-                        if event == "BROWSER_STARTED":
-                            ready = True
+                        if event == BROWSER_STARTED:
                             try:
-                                with self._lock:
-                                    worker.ready = True
-                                    self._sessions.mark_running(
-                                        session_id, datetime.now(timezone.utc)
-                                    )
+                                ready = self._sessions.mark_running(
+                                    session_id, datetime.now(timezone.utc)
+                                )
                             except SQLAlchemyError:
                                 logger.exception(
                                     "Could not save browser readiness"
                                 )
+                                failure = "start_failed"
+                                self._stop_process(worker)
+                                break
+                            with self._lock:
+                                worker.ready = (
+                                    ready and worker.stop_reason is None
+                                )
+                            if not ready:
+                                failure = "start_failed"
+                                self._stop_process(worker)
+                                break
                         elif event in WORKER_ERRORS:
                             failure = WORKER_ERRORS[event]
                         elif event.startswith(
@@ -223,10 +285,12 @@ class BrowserLauncher:
                                 "Browser session %s: %s", session_id, event
                             )
             exit_code = process.wait()
-            if worker.xvnc_directory is not None:
-                cleanup_worker(worker.xvnc_directory, process.pid)
-            else:
-                stop_for_runner(process.pid)
+            try:
+                self._cleanup_worker(worker)
+            except OSError:
+                logger.exception(
+                    "Could not clean up browser session %s", session_id
+                )
             with self._lock:
                 reason = worker.stop_reason
             if reason is not None:

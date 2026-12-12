@@ -5,7 +5,8 @@ from fastapi import APIRouter, Query, Request, Response
 
 from ....shared.schemas import ErrorResponse
 from ..model import BrowserSession
-from .dependencies import BrowserDep
+from ..runtime.launcher import BrowserLauncher
+from .dependencies import BrowserDep, LauncherDep
 from .schemas import (
     BrowserSessionPage,
     BrowserSessionResponse,
@@ -27,7 +28,10 @@ sessions_router = APIRouter(
 
 
 def _describe(
-    session: BrowserSession | None, request: Request, response: Response
+    session: BrowserSession | None,
+    request: Request,
+    response: Response,
+    launcher: BrowserLauncher,
 ) -> BrowserStatusResponse:
     """Expose the current state or the result of a lifecycle request."""
     if session is None:
@@ -35,7 +39,7 @@ def _describe(
     stream_url = None
     connection_url = None
     if session.status == "running":
-        stream = request.app.state.browser_launcher.stream(session.id)
+        stream = launcher.stream(session.id)
         if stream is not None:
             url = request.url_for("browser_stream", session_id=session.id)
             stream_url = url.path
@@ -44,36 +48,48 @@ def _describe(
                 response.headers["Cache-Control"] = "no-store"
     return BrowserStatusResponse(
         status=session.status,
+        session=BrowserSessionResponse.model_validate(session),
         stream_url=stream_url,
         connection_url=connection_url,
-        session=BrowserSessionResponse.model_validate(session),
     )
 
 
 @router.get("")
 def browser_status(
-    profile_id: UUID, browser: BrowserDep, request: Request, response: Response
+    profile_id: UUID,
+    browser: BrowserDep,
+    request: Request,
+    response: Response,
+    launcher: LauncherDep,
 ) -> BrowserStatusResponse:
     """Report the current browser session status."""
-    return _describe(browser.status(profile_id), request, response)
+    return _describe(browser.status(profile_id), request, response, launcher)
 
 
 @router.post(
     "/start", status_code=202, responses={409: {"model": ErrorResponse}}
 )
 def start_browser(
-    profile_id: UUID, browser: BrowserDep, request: Request, response: Response
+    profile_id: UUID,
+    browser: BrowserDep,
+    request: Request,
+    response: Response,
+    launcher: LauncherDep,
 ) -> BrowserStatusResponse:
     """Request a browser launch for the stored profile."""
-    return _describe(browser.start(profile_id), request, response)
+    return _describe(browser.start(profile_id), request, response, launcher)
 
 
 @router.post("/stop")
 def stop_browser(
-    profile_id: UUID, browser: BrowserDep, request: Request, response: Response
+    profile_id: UUID,
+    browser: BrowserDep,
+    request: Request,
+    response: Response,
+    launcher: LauncherDep,
 ) -> BrowserStatusResponse:
     """Stop the profile's browser process."""
-    return _describe(browser.stop(profile_id), request, response)
+    return _describe(browser.stop(profile_id), request, response, launcher)
 
 
 @sessions_router.get("")

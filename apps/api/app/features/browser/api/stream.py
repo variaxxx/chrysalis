@@ -10,38 +10,48 @@ from fastapi import APIRouter, WebSocket
 from starlette.requests import HTTPConnection
 from starlette.websockets import WebSocketDisconnect
 
+from .dependencies import LauncherDep
+
 router = APIRouter(prefix="/browser/sessions", tags=["browser"])
 
 
 def is_loopback_host(connection: HTTPConnection) -> bool:
     """Accept only unambiguous loopback Host headers."""
     hosts = connection.headers.getlist("host")
-    if len(hosts) != 1:
-        return False
+    return len(hosts) == 1 and _is_loopback_authority(hosts[0])
+
+
+def _is_loopback_authority(value: str) -> bool:
+    """Validate a loopback address with an optional port."""
     try:
-        host = urlsplit(f"//{hosts[0]}")
+        host = urlsplit(f"//{value}")
         if host.hostname not in {"localhost", "127.0.0.1", "::1"}:
             return False
         authority = "[::1]" if host.hostname == "::1" else host.hostname
         if host.port is not None:
             authority += f":{host.port}"
-        return hosts[0].lower() == authority
+        return value.lower() == authority
     except ValueError:
         return False
 
 
 def _allows_origin(websocket: WebSocket, token: str) -> bool:
-    """Require same origin or the session token from a local HTML file."""
+    """Require a session token when the UI uses a different local origin."""
     scheme = "https" if websocket.scope["scheme"] == "wss" else "http"
     expected = f"{scheme}://{websocket.headers['host'].lower()}"
     origins = websocket.headers.getlist("origin")
-    if origins == ["null"]:
-        protocol = f"chrysalis.{token}".encode("ascii")
-        return any(
-            compare_digest(candidate.encode("utf-8"), protocol)
-            for candidate in websocket.scope["subprotocols"]
-        )
-    return origins == [expected]
+    if origins == [expected]:
+        return True
+    if len(origins) != 1:
+        return False
+    scheme, _, authority = origins[0].partition("://")
+    if scheme not in {"http", "https"} or not _is_loopback_authority(authority):
+        return False
+    protocol = f"chrysalis.{token}".encode("ascii")
+    return any(
+        compare_digest(candidate.encode("utf-8"), protocol)
+        for candidate in websocket.scope["subprotocols"]
+    )
 
 
 async def _to_rfb(websocket: WebSocket, writer: asyncio.StreamWriter) -> int:
@@ -65,9 +75,10 @@ async def _from_rfb(websocket: WebSocket, reader: asyncio.StreamReader) -> int:
 
 
 @router.websocket("/{session_id}/stream", name="browser_stream")
-async def browser_stream(session_id: UUID, websocket: WebSocket) -> None:
+async def browser_stream(
+    session_id: UUID, websocket: WebSocket, launcher: LauncherDep
+) -> None:
     """Bridge the viewer to its current session's private Unix socket."""
-    launcher = websocket.app.state.browser_launcher
     stream = None
     if is_loopback_host(websocket):
         stream = await asyncio.to_thread(launcher.stream, session_id)

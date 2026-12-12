@@ -1,9 +1,6 @@
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -22,6 +19,7 @@ from .features.profiles.repositories.profiles import ProfileRepository
 from .features.proxies.api.exception_handlers import register_proxy_errors
 from .features.proxies.api.routes import router as proxies_router
 from .features.proxies.repositories.proxies import ProxyRepository
+from .shared.profile_locks import ProfileLocks
 
 
 @asynccontextmanager
@@ -42,6 +40,7 @@ async def lifespan(app: FastAPI):
     app.state.browser_launcher = launcher
     app.state.browser_sessions = browser_sessions
     app.state.browser_settings = browser_settings
+    app.state.profile_locks = ProfileLocks()
     try:
         browser_sessions.interrupt_unfinished()
         yield
@@ -61,17 +60,6 @@ app.include_router(browser_router, prefix="/api")
 app.include_router(sessions_router, prefix="/api")
 app.include_router(stream_router, prefix="/api")
 app.include_router(proxies_router, prefix="/api")
-
-# Expose the installed noVNC modules to the standalone HTML file.
-for asset_group in ("core", "vendor"):
-    directory = Path("/usr/share/novnc") / asset_group
-    if directory.is_dir():
-        app.mount(
-            f"/api/browser/novnc/{asset_group}",
-            CORSMiddleware(
-                StaticFiles(directory=directory), allow_origins=["null"]
-            ),
-        )
 
 
 @app.get("/health")

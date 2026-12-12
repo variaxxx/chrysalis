@@ -7,6 +7,7 @@ from typing import BinaryIO
 from uuid import UUID
 
 from ....core.config import BrowserSettings
+from ....shared.profile_locks import ProfileLocks
 from ...browser.helpers import cookies
 from ...browser.helpers.fingerprint import (
     FingerprintSummary,
@@ -14,7 +15,6 @@ from ...browser.helpers.fingerprint import (
     summarize_fingerprint,
 )
 from ...browser.runtime.data_lock import BrowserDataLocked, lock_browser_data
-from ...browser.runtime.launcher import BrowserLauncher
 from ..errors import ProfileAlreadyExists, ProfileInUse, ProfileNotFound
 from ..helpers.export import ProfileArchive, build_profile_archive
 from ..helpers.import_archive import unpack_profile_archive
@@ -28,12 +28,12 @@ class ProfileService:
     def __init__(
         self,
         repository: ProfileRepository,
-        launcher: BrowserLauncher,
+        profile_locks: ProfileLocks,
         settings: BrowserSettings,
     ) -> None:
-        """Use the shared profile repository and browser launcher."""
+        """Use the shared repository and profile locks."""
         self._repository = repository
-        self._launcher = launcher
+        self._profile_locks = profile_locks
         self._settings = settings
 
     def list_profiles(
@@ -68,7 +68,7 @@ class ProfileService:
 
     def delete(self, profile_id: UUID) -> None:
         """Remove a profile after checking for an active browser."""
-        with self._launcher.lifecycle_lock:
+        with self._profile_locks.for_profile(profile_id):
             if not self._repository.delete(profile_id):
                 raise ProfileNotFound("Profile not found")
 
@@ -82,7 +82,7 @@ class ProfileService:
 
     def export(self, profile_id: UUID) -> ProfileArchive:
         """Snapshot a stopped profile without racing a browser launch."""
-        with self._launcher.lifecycle_lock:
+        with self._profile_locks.for_profile(profile_id):
             profile = self.get(profile_id)
             if profile.current_session_id is not None:
                 raise ProfileInUse(
@@ -107,7 +107,7 @@ class ProfileService:
             extracted = Path(staging) / "browser-data"
             profile = unpack_profile_archive(stream, extracted, name)
             target = self._settings.profile_directory(str(profile.id))
-            with self._launcher.lifecycle_lock:
+            with self._profile_locks.for_profile(profile.id):
                 if target.exists() or target.is_symlink():
                     raise FileExistsError(
                         "Profile data directory already exists"
@@ -143,7 +143,7 @@ class ProfileService:
         self, profile_id: UUID, *, create: bool
     ) -> Generator[tuple[Profile, Path], None, None]:
         """Hold the profile data lock for an offline cookie operation."""
-        with self._launcher.lifecycle_lock:
+        with self._profile_locks.for_profile(profile_id):
             profile = self.get(profile_id)
             if profile.current_session_id is not None:
                 raise ProfileInUse(
@@ -165,7 +165,7 @@ class ProfileService:
 
     def reset_fingerprint(self, profile_id: UUID) -> None:
         """Clear the stored fingerprint while no worker can use the data."""
-        with self._launcher.lifecycle_lock:
+        with self._profile_locks.for_profile(profile_id):
             profile = self.get(profile_id)
             if profile.current_session_id is not None:
                 raise ProfileInUse(

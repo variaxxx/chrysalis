@@ -20,7 +20,7 @@ Compose использует том БД `chrysalis-postgres` и каталог 
 
 ```sh
 sudo apt install ca-certificates fonts-dejavu-core libasound2 libdbus-glib-1-2 \
-  libgtk-3-0 libx11-xcb1 libxt6 novnc openbox tigervnc-standalone-server \
+  libgtk-3-0 libx11-xcb1 libxt6 openbox tigervnc-standalone-server \
   x11-utils xauth xfonts-base xvfb
 docker compose up -d --wait postgres
 ```
@@ -76,7 +76,18 @@ npm run dev
 
 ### Поток TigerVNC
 
-При запуске в режиме `xvnc` каждый профиль получает собственный дисплей с разрешением 1280×720. Когда профиль переходит в `running`, откройте файл `tools/xvnc/viewer.html` в браузере и вставьте `connection_url` из ответа `GET /api/profiles/{profile_id}/browser`. Ссылка привязана к текущей сессии. API отдаёт модули noVNC и поток RFB, адрес которого также доступен отдельно в `stream_url`.
+При запуске в режиме `xvnc` каждый профиль получает собственный дисплей с разрешением 1280×720. В состоянии `running` ответ `GET /api/profiles/{profile_id}/browser` содержит путь WebSocket в `stream_url`. Для подключения с другого локального origin используйте `connection_url`. Уберите фрагмент из URL и передайте его в WebSocket subprotocol как `chrysalis.<токен>` вместе с `binary`.
+
+Для ручной проверки поднимите отдельный статический viewer из корня проекта.
+
+```sh
+viewer_dir=$(mktemp -d)
+git clone --depth 1 --branch v1.6.0 https://github.com/novnc/noVNC.git "$viewer_dir/novnc"
+cp tools/xvnc/viewer.html "$viewer_dir/viewer.html"
+python3 -m http.server 8080 --bind 127.0.0.1 --directory "$viewer_dir"
+```
+
+Откройте `http://127.0.0.1:8080/viewer.html` и вставьте `connection_url` активной сессии целиком.
 
 По умолчанию доступны два слота. Сессии в состояниях `starting`, `running` и `stopping` занимают слот. Повторный запуск профиля возвращает его активную сессию. При заполнении всех слотов запуск другого профиля возвращает `409` до завершения очистки. Частота обновлений TigerVNC ограничена 30 в секунду.
 

@@ -1,12 +1,10 @@
 import asyncio
 import contextlib
-import json
 import os
 import signal
 import subprocess
 import sys
 import threading
-from pathlib import Path
 from shutil import rmtree
 
 from camoufox.async_api import AsyncCamoufox
@@ -19,6 +17,12 @@ from ..helpers import session
 from ..helpers.fingerprint import load_or_create
 from . import display as xvfb
 from .data_lock import lock_browser_data
+from .protocol import (
+    BROWSER_STARTED,
+    DISPLAY_UNAVAILABLE,
+    PROXY_UNREACHABLE,
+    WorkerLaunchRequest,
+)
 from .proxy_bridge import ProxyBridge
 from .xvnc import DisplayUnavailable, XvncDisplay
 
@@ -256,7 +260,7 @@ async def run_browser(
 
             if remote_display is not None:
                 await remote_display.check_socket()
-            _safe_print("BROWSER_STARTED")
+            _safe_print(BROWSER_STARTED)
 
             snapshot_task = (
                 asyncio.create_task(
@@ -294,10 +298,10 @@ async def run_browser(
 
     except DisplayUnavailable as error:
         _safe_print(f"DISPLAY_FAILED: {_compact_error(error)}")
-        _safe_print("BROWSER_ERROR:display_unavailable")
+        _safe_print(DISPLAY_UNAVAILABLE)
         return 1
     except ProxyUnreachable:
-        _safe_print("BROWSER_ERROR:proxy_unreachable")
+        _safe_print(PROXY_UNREACHABLE)
         return 1
     except asyncio.CancelledError:
         _safe_print("LAUNCH_CANCELLED")
@@ -307,7 +311,7 @@ async def run_browser(
             try:
                 await remote_display.check_socket()
             except DisplayUnavailable:
-                _safe_print("BROWSER_ERROR:display_unavailable")
+                _safe_print(DISPLAY_UNAVAILABLE)
         _safe_print(
             f"LAUNCH_FAILED: {type(e).__name__}: {_compact_error(e, 220)}"
         )
@@ -324,27 +328,24 @@ async def run_browser(
                 await bridge.stop()
 
 
-async def _run_payload(payload: dict) -> int:
+async def _run_payload(payload: WorkerLaunchRequest) -> int:
     """Launch the browser from the worker bootstrap data."""
-    profile, proxy = payload["profile"], payload["proxy"]
-    settings = BrowserSettings.model_validate(payload["settings"])
-    storage_key = profile["storage_key"]
-    if settings.headless == "xvnc" and not payload["xvnc_directory"]:
-        _safe_print("BROWSER_ERROR:display_unavailable")
+    profile = payload.profile
+    settings = payload.settings
+    directory = payload.xvnc_directory
+    if settings.headless == "xvnc" and directory is None:
+        _safe_print(DISPLAY_UNAVAILABLE)
         return 1
-    directory = (
-        Path(payload["xvnc_directory"]) if payload["xvnc_directory"] else None
-    )
     remote_display = XvncDisplay(directory) if directory is not None else None
-    with lock_browser_data(settings.profile_directory(storage_key)):
+    with lock_browser_data(settings.profile_directory(profile.storage_key)):
         return await run_browser(
-            profile["name"],
-            ProxyConfig.model_validate(proxy) if proxy is not None else None,
-            profile["os_type"],
-            profile["timezone"] or "",
-            profile["locale"] or "",
+            profile.name,
+            payload.proxy,
+            profile.os_type,
+            profile.timezone or "",
+            profile.locale or "",
             settings=settings,
-            storage_key=storage_key,
+            storage_key=profile.storage_key,
             remote_display=remote_display,
         )
 
@@ -367,7 +368,7 @@ async def _async_main() -> int:
     header = sys.stdin.readline()
     if not header:
         return 1
-    payload = json.loads(header)
+    payload = WorkerLaunchRequest.model_validate_json(header)
     lost = asyncio.Event()
     threading.Thread(
         target=_watch_parent, args=(loop, lost), daemon=True
@@ -383,8 +384,8 @@ async def _async_main() -> int:
             try:
                 return await asyncio.wait_for(browser_task, timeout=7)
             finally:
-                if payload["xvnc_directory"]:
-                    rmtree(payload["xvnc_directory"], ignore_errors=True)
+                if payload.xvnc_directory is not None:
+                    rmtree(payload.xvnc_directory, ignore_errors=True)
         return browser_task.result()
     finally:
         parent_task.cancel()

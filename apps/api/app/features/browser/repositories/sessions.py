@@ -64,8 +64,8 @@ class BrowserSessionRepository:
             row = session.get_one(BrowserSessionRecord, session_id)
             return row.to_session()
 
-    def mark_running(self, session_id: UUID, started_at: datetime) -> None:
-        """Set readiness and update the profile launch time atomically."""
+    def mark_running(self, session_id: UUID, started_at: datetime) -> bool:
+        """Report whether the starting session transitioned to running."""
         with self._sessions.begin() as session:
             profile_id = session.scalar(
                 update(BrowserSessionRecord)
@@ -88,6 +88,7 @@ class BrowserSessionRepository:
                     )
                     .values(last_launched_at=started_at)
                 )
+        return profile_id is not None
 
     def mark_stopping(self, session_id: UUID) -> None:
         """Record a stop request for an active worker."""
