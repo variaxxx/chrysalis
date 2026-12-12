@@ -1,4 +1,30 @@
 services:
+  api:
+    build: ./apps/api
+    init: true
+    shm_size: 512m
+    tmpfs:
+      - /tmp:mode=1777
+    stop_grace_period: 30s
+    environment:
+      CHRYSALIS_DATABASE_URL: postgresql://chrysalis:chrysalis@postgres:5432/chrysalis
+      CHRYSALIS_STATE_DIR: /app/.chrysalis
+      CHRYSALIS_HEADLESS: ${CHRYSALIS_HEADLESS:-xvnc}
+      CHRYSALIS_XVNC_MAX_SESSIONS: ${CHRYSALIS_XVNC_MAX_SESSIONS:-2}
+      CHRYSALIS_RESTORE_TABS: ${CHRYSALIS_RESTORE_TABS:-true}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ${CHRYSALIS_STATE_MOUNT:-./apps/api/.chrysalis}:/app/.chrysalis
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   postgres:
     image: postgres:17
     environment:

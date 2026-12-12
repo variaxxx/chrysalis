@@ -54,8 +54,8 @@ def _run_dir() -> pathlib.Path | None:
         if not _warned_dir:
             _warned_dir = True
             logger.warning(
-                "Not using %s for Xvfb records (not a private directory owned by this "
-                "user); a killed profile's Xvfb will not be stopped",
+                "Not using %s for Xvfb records: requires a private "
+                "directory owned by this user",
                 path,
             )
         return None
@@ -63,7 +63,7 @@ def _run_dir() -> pathlib.Path | None:
 
 
 def _proc_stat(pid: int) -> tuple[str, int] | None:
-    """(state, start time in clock ticks after boot) of a process, if it exists."""
+    """Return the process state and start time in ticks since boot."""
     try:
         data = (_PROC / str(pid) / "stat").read_text()
         # comm (field 2) is in parentheses and may contain spaces or ")".
@@ -74,7 +74,7 @@ def _proc_stat(pid: int) -> tuple[str, int] | None:
 
 
 def _running(pid: int, start: int) -> bool:
-    """Whether the process recorded as (pid, start) still runs (a zombie does not)."""
+    """Check whether the recorded process is still alive."""
     info = _proc_stat(pid)
     return info is not None and info[1] == start and info[0] != "Z"
 
@@ -89,7 +89,7 @@ def _is_recorded_xvfb(pid: int, start: int) -> bool:
 
 
 def record(xvfb_pid: int, display: str) -> None:
-    """Record the Xvfb this runner started, before anything can kill the runner."""
+    """Record this runner and its Xvfb for crash cleanup."""
     run_dir = _run_dir()
     runner = _proc_stat(os.getpid())
     xvfb = _proc_stat(xvfb_pid)
@@ -146,11 +146,11 @@ def _stop(rec: dict[str, Any], grace: float) -> bool:
             while _running(pid, start) and time.monotonic() < deadline:
                 time.sleep(0.05)
             if not _running(pid, start):
-                _remove_display_files(rec["display"], pid)
+                remove_display_files(rec["display"], pid)
     return True
 
 
-def _remove_display_files(display: int, pid: int) -> None:
+def remove_display_files(display: int, pid: int) -> None:
     """Remove the lock and socket a killed Xvfb left, if they are still its own.
 
     Stranded ones push every later display number up. But once the Xvfb is
@@ -163,13 +163,13 @@ def _remove_display_files(display: int, pid: int) -> None:
             return
     except (OSError, ValueError):
         return
-    for leftover in (lock, pathlib.Path(f"/tmp/.X11-unix/X{display}")):
+    for leftover in (pathlib.Path(f"/tmp/.X11-unix/X{display}"), lock):
         with contextlib.suppress(OSError):
             leftover.unlink()
 
 
 def stop_for_runner(runner_pid: int, grace: float = 2.0) -> bool:
-    """Stop the Xvfb recorded by a runner that has exited. True if one was stopped."""
+    """Stop an exited runner's recorded Xvfb and report whether it ran."""
     run_dir = _run_dir()
     if run_dir is None:
         return False
@@ -185,7 +185,7 @@ def stop_for_runner(runner_pid: int, grace: float = 2.0) -> bool:
 
 
 def sweep_stale(grace: float = 2.0) -> int:
-    """Stop the Xvfbs of runners that are gone (e.g. killed with the whole app)."""
+    """Stop the Xvfb processes whose runners have exited."""
     run_dir = _run_dir()
     if run_dir is None:
         return 0

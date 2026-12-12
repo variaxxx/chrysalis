@@ -37,6 +37,10 @@ class BrowserService:
         """Reserve a session once and launch the worker."""
         with self._launcher.lifecycle_lock:
             profile = self._profiles.get(profile_id)
+            active = self._sessions.active(profile_id)
+            if active is not None:
+                return active
+            self._launcher.check_capacity()
             session, created = self._sessions.reserve(profile_id)
             if not created:
                 return session
@@ -63,10 +67,10 @@ class BrowserService:
         """Request a stop and return the session's resulting state."""
         with self._launcher.lifecycle_lock:
             session = self.status(profile_id)
-            if session is None:
-                return None
-            self._launcher.stop(session.id)
-            return self._sessions.get(session.id)
+        if session is None:
+            return None
+        self._launcher.stop(session.id)
+        return self._sessions.get(session.id)
 
     def history(
         self, profile_id: UUID, *, limit: int, offset: int

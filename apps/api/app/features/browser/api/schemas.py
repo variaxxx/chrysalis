@@ -23,6 +23,8 @@ class BrowserSessionResponse(BaseModel):
 class BrowserStatusResponse(BaseModel):
     status: SessionStatus
     session: BrowserSessionResponse | None
+    stream_url: str | None = None
+    connection_url: str | None = None
 
 
 class BrowserSessionPage(BaseModel):

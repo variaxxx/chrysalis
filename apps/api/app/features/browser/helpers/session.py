@@ -36,8 +36,7 @@ def restorable(urls: list[str]) -> list[str]:
 
 
 def save(profile_dir: str, urls: list[str]) -> bool:
-    """Write the tab list atomically. Returns False (and keeps the old file) when
-    there is nothing restorable, so closing the last tab never wipes the session."""
+    """Write tabs atomically and retain the last nonempty snapshot."""
     urls = restorable(urls)
     if not urls:
         return False

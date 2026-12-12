@@ -3,11 +3,15 @@ import contextlib
 import json
 import os
 import signal
+import subprocess
 import sys
 import threading
+from pathlib import Path
+from shutil import rmtree
 
 from camoufox.async_api import AsyncCamoufox
 from camoufox.virtdisplay import VirtualDisplay
+from playwright.async_api import Error as PlaywrightError
 
 from ....core.config import BrowserSettings
 from ...proxies.model import ProxyConfig
@@ -16,11 +20,11 @@ from ..helpers.fingerprint import load_or_create
 from . import display as xvfb
 from .data_lock import lock_browser_data
 from .proxy_bridge import ProxyBridge
+from .xvnc import DisplayUnavailable, XvncDisplay
 
 _shutdown = asyncio.Event()
 
-# How often the open tabs are snapshotted. The browser is stopped by killing
-# this process, so whatever was saved last is what the next launch reopens.
+# Keep a recent tab snapshot in case the worker exits unexpectedly.
 TAB_SNAPSHOT_SECONDS = 2.0
 
 
@@ -61,7 +65,7 @@ def _open_urls(context: object) -> list[str]:
 
 
 async def restore_tabs(context: object, urls: list[str]) -> int:
-    """Reopen saved tabs: the first in the existing blank tab, the rest in new ones.
+    """Reopen saved tabs in the blank tab and any additional tabs needed.
 
     Waits only for navigation to commit, so a slow site does not hold up the
     launch; a tab that fails to load stays open on whatever it reached.
@@ -74,7 +78,7 @@ async def restore_tabs(context: object, urls: list[str]) -> int:
     async def go(page: object, url: str) -> None:
         try:
             await page.goto(url, wait_until="commit", timeout=15_000)
-        except Exception as e:
+        except PlaywrightError as e:
             _safe_print(
                 f"Could not restore tab {url}: {_compact_error(e, 120)}"
             )
@@ -103,12 +107,7 @@ async def snapshot_tabs(
 
 
 def geo_overrides(timezone: str, locale: str) -> dict:
-    """Launch options that pin the timezone / locale instead of following the IP.
-
-    Camoufox's geoip only fills in the timezone and locale when they are unset
-    (setdefault for the config key, and `locale=` is applied after geoip), so the
-    pinned values win while geolocation and the WebRTC IP still follow the proxy.
-    """
+    """Pin explicit timezone and locale while GeoIP still supplies location."""
     options: dict = {}
     if timezone:
         options["config"] = {"timezone": timezone}
@@ -137,10 +136,7 @@ class ProxyUnreachable(RuntimeError):
 
 
 def stable_locale(profile_dir: str, ip: str) -> str:
-    """The locale for `ip`, kept per profile while the IP stays in one country.
-
-    Left to geoip, Camoufox would pick a new locale for the country on every launch.
-    """
+    """Reuse the profile's locale while the exit IP stays in one country."""
     from camoufox.geolocation import get_geolocation
 
     from ..helpers.geo import remembered_locale
@@ -150,7 +146,7 @@ def stable_locale(profile_dir: str, ip: str) -> str:
 
 
 def pin_geoip_locale(locale: str) -> None:
-    """Make Camoufox's geoip draw `locale` instead of a random one for the IP's country.
+    """Make Camoufox's GeoIP use the profile's pinned locale.
 
     Passing `locale=` is not enough: geoip still draws at random and fills the
     locale keys with setdefault, and `locale=` only overwrites the script when
@@ -173,6 +169,7 @@ async def run_browser(
     *,
     settings: BrowserSettings,
     storage_key: str,
+    remote_display: XvncDisplay | None,
 ) -> int:
     """Open the profile's persistent browser session."""
     profile_dir = str(settings.profile_directory(storage_key))
@@ -187,7 +184,6 @@ async def run_browser(
         "persistent_context": True,
         **geo_overrides(timezone, locale),
     }
-
     _safe_print(f"Starting browser for {profile_name}...")
 
     # Camoufox's own headless="virtual" starts Xvfb before it builds the launch
@@ -218,6 +214,21 @@ async def run_browser(
             launch_config["headless"] = False
             launch_config["virtual_display"] = display.get()
             xvfb.record(display.proc.pid, launch_config["virtual_display"])
+        if remote_display is not None:
+            try:
+                env = await remote_display.start()
+            except (
+                OSError,
+                subprocess.SubprocessError,
+                asyncio.TimeoutError,
+            ) as e:
+                raise DisplayUnavailable("Could not start TigerVNC") from e
+            launch_config.update(
+                headless=False,
+                env=env,
+                virtual_display=env["DISPLAY"],
+                no_viewport=True,
+            )
         async with AsyncCamoufox(**launch_config) as context:
             if not context.pages:
                 await context.new_page()
@@ -241,8 +252,10 @@ async def run_browser(
             for page in context.pages:
                 watch(page)
             context.on("page", watch)
-            context.on("close", lambda: close_event.set())
+            context.on("close", close_event.set)
 
+            if remote_display is not None:
+                await remote_display.check_socket()
             _safe_print("BROWSER_STARTED")
 
             snapshot_task = (
@@ -255,43 +268,60 @@ async def run_browser(
             close_task = asyncio.create_task(close_event.wait())
             shutdown_task = asyncio.create_task(_shutdown.wait())
 
-            done, pending = await asyncio.wait(
-                [close_task, shutdown_task],
-                return_when=asyncio.FIRST_COMPLETED,
-            )
-
-            if close_task in done:
-                _safe_print("BROWSER_CLOSED")
-            elif settings.restore_tabs:
-                # Graceful shutdown (signal): the tabs are still open, save them.
-                session.save(profile_dir, _open_urls(context))
-            if snapshot_task:
-                snapshot_task.cancel()
-
-            for task in pending:
-                task.cancel()
-            if pending:
-                await asyncio.gather(*pending, return_exceptions=True)
+            wait_tasks = [close_task, shutdown_task]
+            if remote_display is not None and remote_display.server is not None:
+                wait_tasks.append(
+                    asyncio.create_task(remote_display.server.wait())
+                )
+            try:
+                await asyncio.wait(
+                    wait_tasks, return_when=asyncio.FIRST_COMPLETED
+                )
+                if close_event.is_set():
+                    _safe_print("BROWSER_CLOSED")
+                elif settings.restore_tabs:
+                    session.save(profile_dir, _open_urls(context))
+                if remote_display is not None and not _shutdown.is_set():
+                    await remote_display.check_socket()
+            finally:
+                if snapshot_task is not None:
+                    wait_tasks.append(snapshot_task)
+                for task in wait_tasks:
+                    task.cancel()
+                await asyncio.gather(*wait_tasks, return_exceptions=True)
 
             return 0
 
+    except DisplayUnavailable as error:
+        _safe_print(f"DISPLAY_FAILED: {_compact_error(error)}")
+        _safe_print("BROWSER_ERROR:display_unavailable")
+        return 1
     except ProxyUnreachable:
         _safe_print("BROWSER_ERROR:proxy_unreachable")
         return 1
     except asyncio.CancelledError:
         _safe_print("LAUNCH_CANCELLED")
         return 1
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - report browser startup failures
+        if remote_display is not None and remote_display.server is not None:
+            try:
+                await remote_display.check_socket()
+            except DisplayUnavailable:
+                _safe_print("BROWSER_ERROR:display_unavailable")
         _safe_print(
             f"LAUNCH_FAILED: {type(e).__name__}: {_compact_error(e, 220)}"
         )
         return 1
     finally:
-        if bridge is not None:
-            await bridge.stop()
-        if display:
-            display.kill()
-            xvfb.clear()
+        try:
+            if remote_display is not None:
+                await remote_display.stop()
+            if display:
+                display.kill()
+                xvfb.clear()
+        finally:
+            if bridge is not None:
+                await bridge.stop()
 
 
 async def _run_payload(payload: dict) -> int:
@@ -299,6 +329,13 @@ async def _run_payload(payload: dict) -> int:
     profile, proxy = payload["profile"], payload["proxy"]
     settings = BrowserSettings.model_validate(payload["settings"])
     storage_key = profile["storage_key"]
+    if settings.headless == "xvnc" and not payload["xvnc_directory"]:
+        _safe_print("BROWSER_ERROR:display_unavailable")
+        return 1
+    directory = (
+        Path(payload["xvnc_directory"]) if payload["xvnc_directory"] else None
+    )
+    remote_display = XvncDisplay(directory) if directory is not None else None
     with lock_browser_data(settings.profile_directory(storage_key)):
         return await run_browser(
             profile["name"],
@@ -308,6 +345,7 @@ async def _run_payload(payload: dict) -> int:
             profile["locale"] or "",
             settings=settings,
             storage_key=storage_key,
+            remote_display=remote_display,
         )
 
 
@@ -331,7 +369,9 @@ async def _async_main() -> int:
         return 1
     payload = json.loads(header)
     lost = asyncio.Event()
-    threading.Thread(target=_watch_parent, args=(loop, lost), daemon=True).start()
+    threading.Thread(
+        target=_watch_parent, args=(loop, lost), daemon=True
+    ).start()
     parent_task = asyncio.create_task(lost.wait())
     browser_task = asyncio.create_task(_run_payload(payload))
     try:
@@ -340,7 +380,11 @@ async def _async_main() -> int:
         )
         if parent_task in done and not browser_task.done():
             _shutdown.set()
-            return await asyncio.wait_for(browser_task, timeout=5)
+            try:
+                return await asyncio.wait_for(browser_task, timeout=7)
+            finally:
+                if payload["xvnc_directory"]:
+                    rmtree(payload["xvnc_directory"], ignore_errors=True)
         return browser_task.result()
     finally:
         parent_task.cancel()

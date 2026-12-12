@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chrysalis · TigerVNC</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; }
+    body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: #111318; color: #eef0f4; }
+    form { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; padding: 1rem; }
+    input, button { font: inherit; padding: .5rem; border: 1px solid #6d7482; border-radius: .35rem; }
+    input { flex: 1 1 16rem; min-width: 0; }
+    #screen { flex: 1; min-height: 0; }
+    #status { padding: 0 1rem .75rem; margin: 0; }
+    #status:empty { display: none; }
+  </style>
+</head>
+<body>
+  <form>
+    <label for="address">Ссылка VNC</label>
+    <input id="address" type="url" required autocomplete="off" spellcheck="false" placeholder="Вставьте connection_url">
+    <button type="submit">Подключить</button>
+    <button id="disconnect" type="button" disabled>Отключить</button>
+  </form>
+  <p id="status" role="status"></p>
+  <div id="screen" aria-label="Окно Camoufox"></div>
+  <script type="module">
+    const form = document.querySelector("form");
+    const address = document.querySelector("#address");
+    const connect = form.querySelector('[type="submit"]');
+    const disconnect = document.querySelector("#disconnect");
+    const status = document.querySelector("#status");
+    const screen = document.querySelector("#screen");
+    let rfb;
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      connect.disabled = true;
+      status.textContent = "Подключение…";
+      try {
+        const url = new URL(address.value.trim());
+        const token = url.hash.slice(1);
+        if (!["ws:", "wss:"].includes(url.protocol) ||
+            !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
+            url.username || url.password || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+          throw new Error("Вставьте connection_url активной сессии Chrysalis целиком.");
+        }
+        url.hash = "";
+        const assets = new URL("/api/browser/novnc/core/rfb.js", url);
+        assets.protocol = url.protocol === "wss:" ? "https:" : "http:";
+        const { default: RFB } = await import(assets.href);
+        rfb = new RFB(screen, url.href, { wsProtocols: ["binary", "chrysalis." + token] });
+        rfb.scaleViewport = true;
+        disconnect.disabled = false;
+        rfb.addEventListener("connect", () => {
+          status.textContent = "Подключено";
+        });
+        rfb.addEventListener("disconnect", event => {
+          rfb = undefined;
+          connect.disabled = false;
+          disconnect.disabled = true;
+          status.textContent = event.detail.clean
+            ? "Соединение закрыто"
+            : "Не удалось подключиться. Проверьте ссылку и состояние сессии.";
+        });
+      } catch (error) {
+        connect.disabled = false;
+        status.textContent = "Не удалось подключиться: " + error.message;
+      }
+    });
+
+    disconnect.addEventListener("click", () => rfb?.disconnect());
+  </script>
+</body>
+</html>

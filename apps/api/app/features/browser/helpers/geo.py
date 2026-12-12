@@ -9,7 +9,7 @@ _LOCALE = re.compile(r"^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2}|-\d{3})?$")
 
 
 def kept_locale(profile_dir: str | Path, country: str | None) -> str | None:
-    """The locale the profile keeps for `country`, if it has been there before."""
+    """Read the locale the profile previously used in this country."""
     if not country:
         return None
     try:
@@ -31,7 +31,7 @@ def kept_locale(profile_dir: str | Path, country: str | None) -> str | None:
 def remembered_locale(
     profile_dir: str | Path, country: str | None, locale: str
 ) -> str:
-    """The locale the profile showed before in `country`, else `locale` (then remembered).
+    """Reuse the locale for this country or remember the supplied one.
 
     Camoufox's GeoIP picks the language for a country at random, weighted by how
     many people speak it, on every lookup: the same profile would come back as

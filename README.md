@@ -4,22 +4,39 @@
 
 ## Локальный запуск
 
-Для локальной разработки запустите PostgreSQL через Docker Compose из корня проекта.
+На macOS и Linux запустите из корня проекта:
 
 ```sh
-docker compose up -d --wait postgres
+docker compose up --build
 ```
 
-Укажите адрес базы в `apps/api/.env`. В примере уже настроено подключение к контейнеру выше. Миграции Alembic нужно применять перед первым запуском и после обновлений схемы.
+Compose ждёт готовности PostgreSQL, применяет миграции Alembic и запускает API на `http://127.0.0.1:8000`. Образ собирается под архитектуру хоста, включая Apple Silicon. При сборке скачивается [Camoufox 158.0.1-beta.41](https://github.com/daijro/camoufox/releases/expanded_assets/v158.0.1-beta.41).
+
+Compose использует том БД `chrysalis-postgres` и каталог профилей `apps/api/.chrysalis`. Для подключения другого каталога задайте абсолютный путь в `CHRYSALIS_STATE_MOUNT` перед запуском. Режим Compose по умолчанию — `xvnc`.
+
+### Нативный запуск на Linux
+
+На Debian 12 установите системные зависимости и поднимите только PostgreSQL:
+
+```sh
+sudo apt install ca-certificates fonts-dejavu-core libasound2 libdbus-glib-1-2 \
+  libgtk-3-0 libx11-xcb1 libxt6 novnc openbox tigervnc-standalone-server \
+  x11-utils xauth xfonts-base xvfb
+docker compose up -d --wait postgres
+```
 
 ```sh
 cd apps/api
 cp -n .env.example .env
-uv sync
+uv sync --locked
 uv run alembic upgrade head
 uv run python -m camoufox fetch
-uv run uvicorn app.main:app --reload
+CHRYSALIS_HEADLESS=xvnc uv run uvicorn app.main:app --workers 1 --no-proxy-headers
 ```
+
+Для запуска с той же версией Camoufox распакуйте архив для своей архитектуры по ссылке выше и укажите полный путь к исполняемому файлу в `CAMOUFOX_EXECUTABLE_PATH`.
+
+### Интерфейс Next.js
 
 Во втором терминале запустите интерфейс с Node.js 20.9 или новее.
 
@@ -57,6 +74,12 @@ npm run dev
 
 `requested_at` — время запроса запуска, `started_at` — время готовности браузера, `ended_at` — время завершения. При аварийном перезапуске API помечает незавершённые сессии как `interrupted` и записывает в `ended_at` время обнаружения прерывания. Сессии создаются с первого запуска после миграции.
 
+### Поток TigerVNC
+
+При запуске в режиме `xvnc` каждый профиль получает собственный дисплей с разрешением 1280×720. Когда профиль переходит в `running`, откройте файл `tools/xvnc/viewer.html` в браузере и вставьте `connection_url` из ответа `GET /api/profiles/{profile_id}/browser`. Ссылка привязана к текущей сессии. API отдаёт модули noVNC и поток RFB, адрес которого также доступен отдельно в `stream_url`.
+
+По умолчанию доступны два слота. Сессии в состояниях `starting`, `running` и `stopping` занимают слот. Повторный запуск профиля возвращает его активную сессию. При заполнении всех слотов запуск другого профиля возвращает `409` до завершения очистки. Частота обновлений TigerVNC ограничена 30 в секунду.
+
 ## Прокси
 
 Управляйте прокси через `POST /api/proxies`, `GET /api/proxies` и `GET`, `PATCH`, `DELETE /api/proxies/{proxy_id}`. При создании укажите `name`, `protocol`, `host` и `port`. Для HTTP, HTTPS и SOCKS5 можно указать `username` и `password`. Для SOCKS4 и SOCKS4a предусмотрен `user_id`. SOCKS5 и SOCKS5h передают доменное имя прокси, SOCKS4 использует локальное разрешение IPv4, а SOCKS4a передаёт доменное имя прокси.
@@ -73,7 +96,6 @@ npm run dev
 |---|---|---|
 | `CHRYSALIS_DATABASE_URL` | Обязательная | URL подключения к PostgreSQL с префиксом `postgresql://` или `postgres://`. |
 | `CHRYSALIS_STATE_DIR` | `.chrysalis` | Каталог браузерных данных. Относительные пути считаются от рабочего каталога API. |
-| `CHRYSALIS_HEADLESS` | `false` | `true` запускает браузер без окна, `virtual` использует Xvfb на Linux. |
+| `CHRYSALIS_HEADLESS` | `false` | `true` запускает браузер без окна, `false` открывает окно на текущем дисплее, `virtual` использует Xvfb, `xvnc` передаёт окно через TigerVNC на Linux. |
+| `CHRYSALIS_XVNC_MAX_SESSIONS` | `2` | Максимум активных сессий TigerVNC. |
 | `CHRYSALIS_RESTORE_TABS` | `true` | Сохраняет и восстанавливает открытые вкладки профиля. |
-
-Использованы части FoxProfile из коммита `530b993` по [лицензии MIT](apps/api/LICENSE.FoxProfile). В этой версии подключён Camoufox.

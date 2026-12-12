@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -10,6 +13,7 @@ from .core.schemas import HealthResponse
 from .features.browser.api.exception_handlers import register_browser_errors
 from .features.browser.api.routes import router as browser_router
 from .features.browser.api.routes import sessions_router
+from .features.browser.api.stream import router as stream_router
 from .features.browser.repositories.sessions import BrowserSessionRepository
 from .features.browser.runtime.launcher import BrowserLauncher
 from .features.profiles.api.exception_handlers import register_profile_errors
@@ -55,7 +59,19 @@ register_proxy_errors(app)
 app.include_router(profiles_router, prefix="/api")
 app.include_router(browser_router, prefix="/api")
 app.include_router(sessions_router, prefix="/api")
+app.include_router(stream_router, prefix="/api")
 app.include_router(proxies_router, prefix="/api")
+
+# Expose the installed noVNC modules to the standalone HTML file.
+for asset_group in ("core", "vendor"):
+    directory = Path("/usr/share/novnc") / asset_group
+    if directory.is_dir():
+        app.mount(
+            f"/api/browser/novnc/{asset_group}",
+            CORSMiddleware(
+                StaticFiles(directory=directory), allow_origins=["null"]
+            ),
+        )
 
 
 @app.get("/health")

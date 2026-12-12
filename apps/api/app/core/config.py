@@ -11,6 +11,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+HeadlessMode = bool | Literal["virtual", "xvnc"]
+
 
 class BrowserSettings(BaseModel):
     """Carry the launch settings to the browser worker."""
@@ -18,8 +20,9 @@ class BrowserSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     state_dir: Path
-    headless: bool | Literal["virtual"]
+    headless: HeadlessMode
     restore_tabs: bool
+    xvnc_max_sessions: int = Field(default=2, ge=1)
 
     def profile_directory(self, storage_key: str) -> Path:
         """Return the directory used by a browser profile."""
@@ -39,8 +42,9 @@ class Settings(BaseSettings):
     )
 
     state_dir: Path = Path(".chrysalis")
-    headless: bool | Literal["virtual"] = False
+    headless: HeadlessMode = False
     restore_tabs: bool = True
+    xvnc_max_sessions: int = Field(default=2, ge=1)
     database_url: Secret[PostgresDsn] = Field(exclude=True)
 
     @field_validator("state_dir", mode="before")
@@ -80,4 +84,5 @@ class Settings(BaseSettings):
             state_dir=self.state_dir,
             headless=self.headless,
             restore_tabs=self.restore_tabs,
+            xvnc_max_sessions=self.xvnc_max_sessions,
         )

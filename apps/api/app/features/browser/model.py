@@ -12,6 +12,7 @@ EndReason = Literal[
     "start_failed",
     "worker_spawn_failed",
     "proxy_unreachable",
+    "display_unavailable",
     "process_crashed",
     "api_shutdown",
     "api_restart",
