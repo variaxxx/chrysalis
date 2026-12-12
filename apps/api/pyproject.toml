@@ -9,6 +9,7 @@ requires-python = ">=3.10"
 dependencies = [
     "alembic>=1.14,<2",
     "camoufox[geoip]>=0.5.8,<0.6",
+    "dishka>=1.10.1,<2",
     "fastapi>=0.115,<1",
     "psycopg[binary]>=3.2,<4",
     "pydantic>=2.7,<3",

@@ -54,7 +54,7 @@ npm run dev
 
 В `apps/api/app/features` у каждой фичи есть `api/` с маршрутами, схемами, зависимостями и HTTP-обработчиками ошибок, а также `services/` с операциями приложения. Ошибки объявлены в `errors.py` соответствующей фичи.
 
-Фича `profiles` хранит метаданные профилей в PostgreSQL через `repositories/`. Данные сессий Camoufox остаются в каталоге браузера. В фиче `browser` управление процессами и дочерний модуль находятся в `runtime/`, а работа с отпечатком, локалью и вкладками — в `helpers/`. Роутеры получают сервисы через FastAPI `Depends`.
+Фича `profiles` хранит метаданные профилей в PostgreSQL через `repositories/`. Данные сессий Camoufox остаются в каталоге браузера. В фиче `browser` управление процессами и дочерний модуль находятся в `runtime/`, а работа с отпечатком, локалью и вкладками — в `helpers/`. Dishka собирает сервисы из `providers.py` каждой фичи. Репозитории открывают SQLAlchemy-сессии на время своих операций.
 
 Создайте профиль через `POST /api/profiles` с телом `{"name":"demo"}`. Подставьте UUID из поля `id` ответа вместо `{profile_id}`: `POST /api/profiles/{profile_id}/browser/start` запускает браузер, `GET /api/profiles/{profile_id}/browser` возвращает его состояние, а `POST /api/profiles/{profile_id}/browser/stop` останавливает его. Управление профилями доступно через Swagger UI.
 

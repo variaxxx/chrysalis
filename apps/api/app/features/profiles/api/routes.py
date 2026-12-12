@@ -3,6 +3,7 @@ from typing import Annotated, cast
 from urllib.parse import quote
 from uuid import UUID
 
+from dishka.integrations.fastapi import DishkaSyncRoute, FromDishka
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
@@ -11,8 +12,8 @@ from starlette.concurrency import run_in_threadpool
 from ....shared.schemas import ErrorResponse
 from ..helpers.import_archive import MAX_ARCHIVE_BYTES
 from ..model import Profile, ProfileChanges
+from ..services.profiles import ProfileService
 from .cookies import router as cookies_router
-from .dependencies import ProfilesDep
 from .schemas import (
     CreateProfile,
     FingerprintResponse,
@@ -22,7 +23,9 @@ from .schemas import (
     UpdateProfile,
 )
 
-router = APIRouter(prefix="/profiles", tags=["profiles"])
+router = APIRouter(
+    route_class=DishkaSyncRoute, prefix="/profiles", tags=["profiles"]
+)
 router.include_router(cookies_router)
 
 
@@ -46,7 +49,7 @@ def describe(profile: Profile) -> ProfileResponse:
 
 @router.get("")
 def list_profiles(
-    profiles: ProfilesDep,
+    profiles: FromDishka[ProfileService],
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
 ) -> ProfilePage:
@@ -66,7 +69,7 @@ def list_profiles(
     responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
 )
 def create_profile(
-    data: CreateProfile, profiles: ProfilesDep
+    data: CreateProfile, profiles: FromDishka[ProfileService]
 ) -> ProfileResponse:
     """Create an independent browser profile."""
     return describe(profiles.create(Profile(**data.model_dump())))
@@ -94,7 +97,7 @@ def create_profile(
 )
 async def import_profile(
     request: Request,
-    profiles: ProfilesDep,
+    profiles: FromDishka[ProfileService],
     name: Annotated[str | None, Query(max_length=64)] = None,
 ) -> ProfileResponse:
     """Create a profile from the ZIP returned by the export endpoint."""
@@ -119,13 +122,15 @@ async def import_profile(
 
 
 @router.get("/tags")
-def list_tags(profiles: ProfilesDep) -> ProfileTags:
+def list_tags(profiles: FromDishka[ProfileService]) -> ProfileTags:
     """List the tags available for profile assignment."""
     return ProfileTags(tags=profiles.list_tags())
 
 
 @router.get("/{profile_id}", responses={404: {"model": ErrorResponse}})
-def get_profile(profile_id: UUID, profiles: ProfilesDep) -> ProfileResponse:
+def get_profile(
+    profile_id: UUID, profiles: FromDishka[ProfileService]
+) -> ProfileResponse:
     """Return one profile by its ID."""
     return describe(profiles.get(profile_id))
 
@@ -146,7 +151,7 @@ def get_profile(profile_id: UUID, profiles: ProfilesDep) -> ProfileResponse:
     },
 )
 def export_profile(
-    profile_id: UUID, profiles: ProfilesDep
+    profile_id: UUID, profiles: FromDishka[ProfileService]
 ) -> StreamingResponse:
     """Download a ZIP snapshot of a stopped browser profile."""
     archive = profiles.export(profile_id)
@@ -167,7 +172,7 @@ def export_profile(
     "/{profile_id}/fingerprint", responses={404: {"model": ErrorResponse}}
 )
 def get_fingerprint(
-    profile_id: UUID, profiles: ProfilesDep
+    profile_id: UUID, profiles: FromDishka[ProfileService]
 ) -> FingerprintResponse:
     """Return the fingerprint summary saved for this profile."""
     return FingerprintResponse(fingerprint=profiles.fingerprint(profile_id))
@@ -178,7 +183,9 @@ def get_fingerprint(
     status_code=204,
     responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
 )
-def reset_fingerprint(profile_id: UUID, profiles: ProfilesDep) -> Response:
+def reset_fingerprint(
+    profile_id: UUID, profiles: FromDishka[ProfileService]
+) -> Response:
     """Generate a fresh fingerprint on the next launch."""
     profiles.reset_fingerprint(profile_id)
     return Response(status_code=204)
@@ -189,7 +196,7 @@ def reset_fingerprint(profile_id: UUID, profiles: ProfilesDep) -> Response:
     responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
 )
 def update_profile(
-    profile_id: UUID, data: UpdateProfile, profiles: ProfilesDep
+    profile_id: UUID, data: UpdateProfile, profiles: FromDishka[ProfileService]
 ) -> ProfileResponse:
     """Update the provided profile fields, including its tags."""
     changes = cast(ProfileChanges, data.model_dump(exclude_unset=True))
@@ -201,7 +208,9 @@ def update_profile(
     status_code=204,
     responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
 )
-def delete_profile(profile_id: UUID, profiles: ProfilesDep) -> Response:
+def delete_profile(
+    profile_id: UUID, profiles: FromDishka[ProfileService]
+) -> Response:
     """Delete a profile after its browser has stopped."""
     profiles.delete(profile_id)
     return Response(status_code=204)

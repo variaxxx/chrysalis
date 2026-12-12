@@ -6,11 +6,12 @@ from hmac import compare_digest
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, WebSocket
 from starlette.requests import HTTPConnection
 from starlette.websockets import WebSocketDisconnect
 
-from .dependencies import LauncherDep
+from ..runtime.launcher import BrowserLauncher
 
 router = APIRouter(prefix="/browser/sessions", tags=["browser"])
 
@@ -75,8 +76,11 @@ async def _from_rfb(websocket: WebSocket, reader: asyncio.StreamReader) -> int:
 
 
 @router.websocket("/{session_id}/stream", name="browser_stream")
+@inject_sync
 async def browser_stream(
-    session_id: UUID, websocket: WebSocket, launcher: LauncherDep
+    session_id: UUID,
+    websocket: WebSocket,
+    launcher: FromDishka[BrowserLauncher],
 ) -> None:
     """Bridge the viewer to its current session's private Unix socket."""
     stream = None

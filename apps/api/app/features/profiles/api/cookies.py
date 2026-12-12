@@ -2,14 +2,16 @@ from time import time
 from typing import Annotated, Literal
 from uuid import UUID
 
+from dishka.integrations.fastapi import DishkaSyncRoute, FromDishka
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from ....shared.schemas import ErrorResponse
-from .dependencies import ProfilesDep
+from ..services.profiles import ProfileService
 
 router = APIRouter(
+    route_class=DishkaSyncRoute,
     prefix="/{profile_id}/cookies",
     responses={
         404: {"model": ErrorResponse},
@@ -47,7 +49,7 @@ class CookieImportResult(BaseModel):
 @router.get("", response_model_exclude_none=True)
 def download_cookies(
     profile_id: UUID,
-    profiles: ProfilesDep,
+    profiles: FromDishka[ProfileService],
     response: Response,
     domain: Annotated[list[str] | None, Query()] = None,
 ) -> CookieBundle:
@@ -79,7 +81,7 @@ def download_cookies(
     },
 )
 async def upload_cookies(
-    profile_id: UUID, request: Request, profiles: ProfilesDep
+    profile_id: UUID, request: Request, profiles: FromDishka[ProfileService]
 ) -> CookieImportResult:
     """Merge unexpired persistent cookies into a stopped profile."""
     content_type = request.headers.get("content-type", "").split(";", 1)[0]
