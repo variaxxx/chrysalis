@@ -2,9 +2,11 @@ from typing import Annotated
 from uuid import UUID
 
 from dishka.integrations.fastapi import DishkaSyncRoute, FromDishka
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from ....shared.schemas import ErrorResponse
+from ...auth.routes import require_access
+from ...auth.service import Login
 from ..model import BrowserSession
 from ..runtime.launcher import BrowserLauncher
 from ..services.browser import BrowserService
@@ -35,6 +37,7 @@ def _describe(
     request: Request,
     response: Response,
     launcher: BrowserLauncher,
+    login: Login,
 ) -> BrowserStatusResponse:
     """Expose the current state or the result of a lifecycle request."""
     if session is None:
@@ -47,7 +50,8 @@ def _describe(
             url = request.url_for("browser_stream", session_id=session.id)
             stream_url = url.path
             if is_loopback_host(request):
-                connection_url = str(url.replace(fragment=stream.token))
+                ticket = request.app.state.auth.stream_ticket(login, session.id)
+                connection_url = str(url.replace(fragment=ticket))
                 response.headers["Cache-Control"] = "no-store"
     return BrowserStatusResponse(
         status=session.status,
@@ -64,9 +68,12 @@ def browser_status(
     request: Request,
     response: Response,
     launcher: FromDishka[BrowserLauncher],
+    login: Annotated[Login, Depends(require_access)],
 ) -> BrowserStatusResponse:
     """Report the current browser session status."""
-    return _describe(browser.status(profile_id), request, response, launcher)
+    return _describe(
+        browser.status(profile_id), request, response, launcher, login
+    )
 
 
 @router.post(
@@ -78,9 +85,12 @@ def start_browser(
     request: Request,
     response: Response,
     launcher: FromDishka[BrowserLauncher],
+    login: Annotated[Login, Depends(require_access)],
 ) -> BrowserStatusResponse:
     """Request a browser launch for the stored profile."""
-    return _describe(browser.start(profile_id), request, response, launcher)
+    return _describe(
+        browser.start(profile_id), request, response, launcher, login
+    )
 
 
 @router.post("/stop")
@@ -90,9 +100,12 @@ def stop_browser(
     request: Request,
     response: Response,
     launcher: FromDishka[BrowserLauncher],
+    login: Annotated[Login, Depends(require_access)],
 ) -> BrowserStatusResponse:
     """Stop the profile's browser process."""
-    return _describe(browser.stop(profile_id), request, response, launcher)
+    return _describe(
+        browser.stop(profile_id), request, response, launcher, login
+    )
 
 
 @sessions_router.get("")

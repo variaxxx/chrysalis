@@ -11,7 +11,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from logging import getLogger
 from pathlib import Path
-from secrets import token_urlsafe
 from uuid import UUID
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -41,10 +40,9 @@ WORKER_ERRORS: dict[str, EndReason] = {
 
 @dataclass(frozen=True)
 class BrowserStream:
-    """Hold the socket and connection token for a running Xvnc session."""
+    """Hold the socket for a running Xvnc session."""
 
     socket: Path
-    token: str
 
 
 @dataclass
@@ -52,7 +50,6 @@ class BrowserProcess:
     profile_id: UUID
     process: subprocess.Popen[str]
     xvnc_directory: Path | None
-    stream_token: str = field(default_factory=lambda: token_urlsafe(32))
     ready: bool = False
     finished: threading.Event = field(default_factory=threading.Event)
     stop_reason: StopReason | None = None
@@ -95,7 +92,7 @@ class BrowserLauncher:
                 self._lock.notify_all()
 
     def stream(self, session_id: UUID) -> BrowserStream | None:
-        """Resolve the socket and token only for a live Xvnc worker."""
+        """Resolve the socket only for a live Xvnc worker."""
         with self._lock:
             worker = self._workers.get(session_id)
             if (
@@ -109,7 +106,7 @@ class BrowserLauncher:
             path = worker.xvnc_directory / "rfb.sock"
             if not is_private_socket(path):
                 return None
-            return BrowserStream(path, worker.stream_token)
+            return BrowserStream(path)
 
     def start(
         self, session_id: UUID, profile: Profile, *, proxy: ProxyConfig | None

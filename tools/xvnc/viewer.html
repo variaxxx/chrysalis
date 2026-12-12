@@ -42,7 +42,7 @@
         const token = url.hash.slice(1);
         if (!["ws:", "wss:"].includes(url.protocol) ||
             !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
-            url.username || url.password || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+            url.username || url.password || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
           throw new Error("Вставьте connection_url активной сессии Chrysalis целиком.");
         }
         url.hash = "";
@@ -61,7 +61,7 @@
           disconnect.disabled = true;
           status.textContent = event.detail.clean
             ? "Соединение закрыто"
-            : "Не удалось подключиться. Проверьте ссылку и состояние сессии.";
+            : "Не удалось подключиться. Получите свежую ссылку и проверьте состояние сессии.";
         });
       } catch (error) {
         connect.disabled = false;

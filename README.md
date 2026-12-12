@@ -4,6 +4,29 @@
 
 ## Локальный запуск
 
+Перед первым запуском создайте `.env` в корне проекта для Compose или
+`apps/api/.env` для нативного запуска. Задайте логин администратора в
+`CHRYSALIS_AUTH_USERNAME`.
+
+Из корня проекта сгенерируйте Argon2id-хеш пароля. Утилита дважды запрашивает
+пароль со скрытым вводом. Скопируйте вывод в `CHRYSALIS_AUTH_PASSWORD_HASH`
+и заключите значение в одинарные кавычки, чтобы сохранить символы `$`.
+
+```sh
+uv run --project apps/api python -m app.features.auth.hash_password
+```
+
+Сгенерируйте JWT-секрет из 32 случайных байт и скопируйте вывод в
+`CHRYSALIS_AUTH_JWT_SECRET`. Секрет состоит из букв, цифр, `-` и `_`,
+поэтому его можно вставить в `.env` без кавычек.
+
+```sh
+python3 -c 'from secrets import token_urlsafe; print(token_urlsafe(32))'
+```
+
+Замену логина, хеша пароля или ключа примените перезапуском API.
+После этого потребуется повторный вход.
+
 На macOS и Linux запустите из корня проекта:
 
 ```sh
@@ -48,6 +71,17 @@ npm run dev
 
 Интерфейс доступен по адресу `http://localhost:3000`, документация API — по адресу `http://127.0.0.1:8000/docs`. При другом адресе API скопируйте `apps/web/.env.example` в `apps/web/.env.local` и измените `CHRYSALIS_API_URL`.
 
+## Авторизация API
+
+Вызовите `POST /api/auth/login` с JSON-полями `username` и `password`.
+Передавайте полученный `access_token` в заголовке `Authorization: Bearer <access_token>`
+во всех прикладных запросах. В Swagger UI вставьте access-токен в поле **Authorize**.
+
+Когда access-токен истечёт, отправьте `{"refresh_token":"..."}` в
+`POST /api/auth/refresh` и сохраните оба новых токена. Использованный
+refresh-токен сразу перестаёт действовать. Сессия действует семь дней с момента
+входа. `POST /api/auth/logout` принимает тот же формат JSON и завершает сессию.
+
 ## Ядро профилей
 
 `GET /api/profiles?limit=25&offset=0` возвращает `items`, `total`, `limit` и `offset`. По умолчанию выдаются первые 25 профилей в порядке создания. Допустимый `limit` — от 1 до 100.
@@ -76,7 +110,7 @@ npm run dev
 
 ### Поток TigerVNC
 
-При запуске в режиме `xvnc` каждый профиль получает собственный дисплей с разрешением 1280×720. В состоянии `running` ответ `GET /api/profiles/{profile_id}/browser` содержит путь WebSocket в `stream_url`. Для подключения с другого локального origin используйте `connection_url`. Уберите фрагмент из URL и передайте его в WebSocket subprotocol как `chrysalis.<токен>` вместе с `binary`.
+При запуске в режиме `xvnc` каждый профиль получает собственный дисплей с разрешением 1280×720. В состоянии `running` ответ `GET /api/profiles/{profile_id}/browser` содержит путь WebSocket в `stream_url`. Для подключения используйте `connection_url`. Viewer убирает фрагмент из URL и передаёт билет в WebSocket subprotocol как `chrysalis.<билет>` вместе с `binary`. Билет даёт 60 секунд на подключение. Если он истёк, снова запросите статус браузера и вставьте свежую ссылку. Открытый поток закрывается при истечении access-токена, на основе которого выдан билет, или после завершения сессии входа.
 
 Для ручной проверки поднимите отдельный статический viewer из корня проекта.
 
@@ -110,3 +144,8 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$viewer_dir"
 | `CHRYSALIS_HEADLESS` | `false` | `true` запускает браузер без окна, `false` открывает окно на текущем дисплее, `virtual` использует Xvfb, `xvnc` передаёт окно через TigerVNC на Linux. |
 | `CHRYSALIS_XVNC_MAX_SESSIONS` | `2` | Максимум активных сессий TigerVNC. |
 | `CHRYSALIS_RESTORE_TABS` | `true` | Сохраняет и восстанавливает открытые вкладки профиля. |
+| `CHRYSALIS_CORS_ORIGINS` | `["http://localhost:3000"]` | Глобальный список HTTP CORS origins в формате JSON-массива. |
+| `CHRYSALIS_WS_ORIGINS` | `["http://127.0.0.1:8080"]` | JSON-массив дополнительных разрешённых origins для WebSocket. Origin самого API разрешён, адрес WebSocket остаётся loopback. |
+
+В обоих списках указывайте точные origins, включая порт, если он нестандартный.
+Используйте `[]`, чтобы убрать дополнительные origins.

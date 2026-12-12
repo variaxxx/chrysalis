@@ -2,7 +2,7 @@
 
 import asyncio
 from contextlib import suppress
-from hmac import compare_digest
+from time import time
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -11,6 +11,7 @@ from fastapi import APIRouter, WebSocket
 from starlette.requests import HTTPConnection
 from starlette.websockets import WebSocketDisconnect
 
+from ...auth.service import AuthService, Login
 from ..runtime.launcher import BrowserLauncher
 
 router = APIRouter(prefix="/browser/sessions", tags=["browser"])
@@ -36,23 +37,22 @@ def _is_loopback_authority(value: str) -> bool:
         return False
 
 
-def _allows_origin(websocket: WebSocket, token: str) -> bool:
-    """Require a session token when the UI uses a different local origin."""
+def _allows_origin(websocket: WebSocket) -> bool:
+    """Require the API origin or an explicitly configured viewer origin."""
     scheme = "https" if websocket.scope["scheme"] == "wss" else "http"
     expected = f"{scheme}://{websocket.headers['host'].lower()}"
     origins = websocket.headers.getlist("origin")
-    if origins == [expected]:
-        return True
-    if len(origins) != 1:
-        return False
-    scheme, _, authority = origins[0].partition("://")
-    if scheme not in {"http", "https"} or not _is_loopback_authority(authority):
-        return False
-    protocol = f"chrysalis.{token}".encode("ascii")
-    return any(
-        compare_digest(candidate.encode("utf-8"), protocol)
-        for candidate in websocket.scope["subprotocols"]
+    return len(origins) == 1 and origins[0] in (
+        expected,
+        *websocket.app.state.ws_origins,
     )
+
+
+async def _watch_login(auth: AuthService, login: Login) -> int:
+    """Close the stream when access expires or the login is revoked."""
+    while await asyncio.to_thread(auth.active, login):
+        await asyncio.sleep(max(0, min(15, login.deadline - time())))
+    return 1008
 
 
 async def _to_rfb(websocket: WebSocket, writer: asyncio.StreamWriter) -> int:
@@ -83,10 +83,25 @@ async def browser_stream(
     launcher: FromDishka[BrowserLauncher],
 ) -> None:
     """Bridge the viewer to its current session's private Unix socket."""
-    stream = None
-    if is_loopback_host(websocket):
-        stream = await asyncio.to_thread(launcher.stream, session_id)
-    if stream is None or not _allows_origin(websocket, stream.token):
+    if not is_loopback_host(websocket) or not _allows_origin(websocket):
+        await websocket.close(code=1008)
+        return
+    prefix = "chrysalis."
+    tickets = [
+        protocol[len(prefix) :]
+        for protocol in websocket.scope["subprotocols"]
+        if protocol.startswith(prefix)
+    ]
+    if len(tickets) != 1 or len(tickets[0]) > 4096:
+        await websocket.close(code=1008)
+        return
+    auth: AuthService = websocket.app.state.auth
+    login = await asyncio.to_thread(auth.verify, tickets[0], session_id)
+    if login is None:
+        await websocket.close(code=1008)
+        return
+    stream = await asyncio.to_thread(launcher.stream, session_id)
+    if stream is None:
         await websocket.close(code=1008)
         return
     try:
@@ -97,7 +112,9 @@ async def browser_stream(
         await websocket.close(code=1008)
         return
     try:
-        if await asyncio.to_thread(launcher.stream, session_id) != stream:
+        if await asyncio.to_thread(
+            launcher.stream, session_id
+        ) != stream or not await asyncio.to_thread(auth.active, login):
             await websocket.close(code=1008)
             return
         protocols = websocket.scope["subprotocols"]
@@ -107,6 +124,7 @@ async def browser_stream(
         tasks = (
             asyncio.create_task(_to_rfb(websocket, writer)),
             asyncio.create_task(_from_rfb(websocket, reader)),
+            asyncio.create_task(_watch_login(auth, login)),
         )
         code = 1011
         try:
