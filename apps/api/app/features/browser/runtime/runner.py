@@ -5,6 +5,7 @@ import signal
 import subprocess
 import sys
 import threading
+from pathlib import Path
 from shutil import rmtree
 
 from camoufox.async_api import AsyncCamoufox
@@ -173,11 +174,11 @@ async def run_browser(
     locale: str = "",
     *,
     settings: BrowserSettings,
-    storage_key: str,
+    directory: Path,
     remote_display: XvncDisplay | None,
 ) -> int:
     """Open the profile's persistent browser session."""
-    profile_dir = str(settings.profile_directory(storage_key))
+    profile_dir = str(directory)
 
     launch_config = {
         "headless": settings.headless,
@@ -343,7 +344,7 @@ async def _run_payload(payload: WorkerLaunchRequest) -> int:
         _safe_print(DISPLAY_UNAVAILABLE)
         return 1
     remote_display = XvncDisplay(directory) if directory is not None else None
-    with lock_browser_data(settings.profile_directory(profile.storage_key)):
+    with lock_browser_data(payload.profile_directory):
         return await run_browser(
             profile.name,
             payload.proxy,
@@ -351,7 +352,7 @@ async def _run_payload(payload: WorkerLaunchRequest) -> int:
             profile.timezone or "",
             profile.locale or "",
             settings=settings,
-            storage_key=profile.storage_key,
+            directory=payload.profile_directory,
             remote_display=remote_display,
         )
 

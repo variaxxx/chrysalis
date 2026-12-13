@@ -4,7 +4,9 @@ import { NextResponse, type NextRequest } from "next/server";
 
 /** Streams an authenticated ZIP upload to the profile import endpoint. */
 export async function POST(request: NextRequest) {
-  if (request.headers.get("origin") !== request.nextUrl.origin) {
+  const host = request.headers.get("host");
+  const origin = process.env.CHRYSALIS_PUBLIC_ORIGIN || (host && `http://${host}`);
+  if (!origin || request.headers.get("origin") !== origin) {
     return NextResponse.json({ detail: "Invalid request origin." }, { status: 403 });
   }
   if (!request.body || request.headers.get("content-type") !== "application/zip") {

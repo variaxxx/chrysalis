@@ -25,16 +25,19 @@ FROM python:3.13-slim-bookworm
 COPY --from=ghcr.io/astral-sh/uv:0.9.26 /uv /usr/local/bin/uv
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates fonts-dejavu-core libasound2 libdbus-glib-1-2 \
+        bubblewrap ca-certificates fonts-dejavu-core libasound2 libdbus-glib-1-2 \
         libgtk-3-0 libx11-xcb1 libxt6 openbox \
-        tigervnc-standalone-server x11-utils xauth xfonts-base xvfb \
+        slirp4netns tigervnc-standalone-server x11-utils xauth xfonts-base xvfb \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --no-install-project
+RUN uv sync --locked --no-dev --no-install-project \
+    && .venv/bin/python -c 'from camoufox.fpgen_model import ensure_fpgen_model; ensure_fpgen_model()'
+RUN mkdir -p /opt/chrysalis && printf 'nameserver 10.0.2.3\n' > /opt/chrysalis/resolv.conf
 ENV PATH="/app/.venv/bin:$PATH" \
     CAMOUFOX_EXECUTABLE_PATH="/opt/camoufox/camoufox" \
+    CHRYSALIS_BROWSER_SANDBOX=1 \
     PYTHONUNBUFFERED=1
 COPY --from=browser /opt/camoufox /opt/camoufox
 COPY alembic.ini ./

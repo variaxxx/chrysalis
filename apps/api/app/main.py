@@ -5,8 +5,9 @@ from contextlib import asynccontextmanager, suppress
 
 from dishka import make_container
 from dishka.integrations.fastapi import setup_dishka
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
@@ -24,6 +25,7 @@ from .features.browser.api.routes import sessions_router
 from .features.browser.api.stream import router as stream_router
 from .features.browser.providers import BrowserProvider
 from .features.browser.repositories.sessions import BrowserSessionRepository
+from .features.browser.runtime.launcher import BrowserLauncher
 from .features.profiles.api.exception_handlers import register_profile_errors
 from .features.profiles.api.routes import router as profiles_router
 from .features.profiles.providers import ProfilesProvider
@@ -44,6 +46,13 @@ async def purge_auth(store: AuthStore) -> None:
             logger.error("Could not purge expired authentication sessions")
 
 
+async def retry_browser_finalizations(launcher: BrowserLauncher) -> None:
+    """Persist pending worker outcomes after a database outage."""
+    while True:
+        await asyncio.sleep(5)
+        await run_in_threadpool(launcher.flush_outcomes)
+
+
 def create_app() -> FastAPI:
     """Compose the API and its feature providers."""
     container = make_container(
@@ -57,24 +66,29 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
         """Reconcile browser sessions and close shared resources on shutdown."""
-        purge_task = None
+        tasks = []
         try:
             application.state.auth = await run_in_threadpool(
                 container.get, AuthService
             )
             store = await run_in_threadpool(container.get, AuthStore)
             await run_in_threadpool(store.purge)
-            purge_task = asyncio.create_task(purge_auth(store))
+            tasks.append(asyncio.create_task(purge_auth(store)))
             sessions = await run_in_threadpool(
                 container.get, BrowserSessionRepository
             )
             await run_in_threadpool(sessions.interrupt_unfinished)
+            launcher = await run_in_threadpool(container.get, BrowserLauncher)
+            tasks.append(
+                asyncio.create_task(retry_browser_finalizations(launcher))
+            )
             yield
         finally:
-            if purge_task is not None:
-                purge_task.cancel()
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
                 with suppress(asyncio.CancelledError):
-                    await purge_task
+                    await task
             await run_in_threadpool(container.close)
 
     app = FastAPI(title="chrysalis API", version="0.1.0", lifespan=lifespan)
@@ -108,7 +122,17 @@ def create_app() -> FastAPI:
 
     @app.get("/health")
     def health() -> HealthResponse:
-        """Report that the API is ready to accept requests."""
+        """Report that the HTTP process is alive."""
+        return HealthResponse()
+
+    @app.get("/ready")
+    def ready() -> HealthResponse:
+        """Verify that the API can reach PostgreSQL."""
+        try:
+            with container.get(Engine).connect() as connection:
+                connection.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            raise HTTPException(503, "Database unavailable") from None
         return HealthResponse()
 
     return app

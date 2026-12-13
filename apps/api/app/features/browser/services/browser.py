@@ -60,13 +60,13 @@ class BrowserService:
             )
             self._launcher.start(session.id, profile, proxy=proxy)
         except UnsupportedBrowserEngine:
-            self._sessions.finish(session.id, "failed", "start_failed")
+            self._launcher.finish(session.id, "failed", "start_failed")
             raise
         except OSError:
             logger.warning("Could not spawn session %s", session.id)
-            self._sessions.finish(session.id, "failed", "worker_spawn_failed")
+            self._launcher.finish(session.id, "failed", "worker_spawn_failed")
         except (ValueError, ProxyNotFound):
-            self._sessions.finish(session.id, "failed", "start_failed")
+            self._launcher.finish(session.id, "failed", "start_failed")
         return self._sessions.get(session.id)
 
     def stop(self, profile_id: UUID) -> BrowserSession | None:

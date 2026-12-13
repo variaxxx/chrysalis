@@ -75,15 +75,25 @@ def require_access(
 @router.post("/login", response_model=TokenPair)
 def login(
     body: Credentials,
+    request: Request,
     response: Response,
     auth: Annotated[AuthService, Depends(get_auth)],
 ):
     """Exchange administrator credentials for a token pair."""
-    if not auth.allow_attempt():
-        raise HTTPException(
-            429, "Too many login attempts", headers={"Retry-After": "60"}
-        )
-    pair = auth.sign_in(body.username, body.password)
+    source = auth.login_source(
+        request.client.host if request.client else "local",
+        request.headers.getlist("x-chrysalis-client-ip"),
+    )
+    if not auth.password_checks.acquire(blocking=False):
+        raise HTTPException(503, "Login is busy", headers={"Retry-After": "1"})
+    try:
+        if not auth.allow_attempt(source):
+            raise HTTPException(
+                429, "Too many login attempts", headers={"Retry-After": "60"}
+            )
+        pair = auth.sign_in(body.username, body.password)
+    finally:
+        auth.password_checks.release()
     if pair is None:
         raise HTTPException(401, "Invalid credentials")
     response.headers["Cache-Control"] = "no-store"

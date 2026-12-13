@@ -1,10 +1,12 @@
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from hmac import compare_digest, digest
+from ipaddress import ip_address
 from secrets import token_urlsafe
-from threading import Lock
+from socket import SOCK_STREAM, getaddrinfo
+from threading import BoundedSemaphore, Lock
 from time import monotonic, time
 from uuid import UUID, uuid4
 
@@ -62,18 +64,45 @@ class AuthService:
             "sha256",
         ).hex()
         self.hasher = PasswordHasher()
-        self.attempts: deque[float] = deque()
+        self.web_host = settings.auth_web_host
+        self.attempts: OrderedDict[str, deque[float]] = OrderedDict()
+        self.password_checks = BoundedSemaphore(2)
         self.lock = Lock()
 
-    def allow_attempt(self) -> bool:
-        """Allow at most ten password checks per rolling minute."""
+    def login_source(self, peer: str, forwarded: list[str]) -> str:
+        """Accept Caddy's client address only from the Compose web peer."""
+        if self.web_host and len(forwarded) == 1:
+            try:
+                address = ip_address(forwarded[0])
+                web_addresses = getaddrinfo(
+                    self.web_host, None, type=SOCK_STREAM
+                )
+                if any(peer == entry[4][0] for entry in web_addresses):
+                    return str(getattr(address, "ipv4_mapped", None) or address)
+            except (OSError, ValueError):
+                pass
+        return peer
+
+    def allow_attempt(self, source: str) -> bool:
+        """Allow ten password checks per source and keep the limiter bounded."""
         with self.lock:
             now = monotonic()
-            while self.attempts and self.attempts[0] <= now - 60:
-                self.attempts.popleft()
-            if len(self.attempts) >= 10:
+            while self.attempts:
+                oldest = next(iter(self.attempts.values()))
+                if oldest[-1] > now - 60:
+                    break
+                self.attempts.popitem(last=False)
+            attempts = self.attempts.get(source)
+            if attempts is None:
+                if len(self.attempts) >= 16_384:
+                    self.attempts.popitem(last=False)
+                attempts = self.attempts[source] = deque()
+            while attempts and attempts[0] <= now - 60:
+                attempts.popleft()
+            if len(attempts) >= 10:
                 return False
-            self.attempts.append(now)
+            attempts.append(now)
+            self.attempts.move_to_end(source)
             return True
 
     def sign_in(self, username: str, password: str) -> dict | None:

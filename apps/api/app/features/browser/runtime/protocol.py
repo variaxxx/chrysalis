@@ -30,6 +30,7 @@ class WorkerLaunchRequest(BaseModel):
     profile: WorkerProfile
     proxy: ProxyConfig | None
     settings: BrowserSettings
+    profile_directory: Path
     xvnc_directory: Path | None
 
     @field_serializer("proxy")

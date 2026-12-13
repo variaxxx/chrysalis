@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { authRequest, readTokenPair, saveSession } from "./session";
 
 type SignInState = { status: "idle" } | { status: "error"; message: string };
@@ -20,9 +21,14 @@ export async function signIn(_: SignInState, data: FormData): Promise<SignInStat
     message: "Sign-in is unavailable. Try again later.",
   };
 
+  const outgoingHeaders = new Headers({ "Content-Type": "application/json" });
+  if (process.env.CHRYSALIS_PUBLIC_ORIGIN) {
+    const source = (await headers()).get("x-chrysalis-client-ip");
+    if (source) outgoingHeaders.set("X-Chrysalis-Client-IP", source);
+  }
   const response = await authRequest("login", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: outgoingHeaders,
     body: JSON.stringify({ username, password }),
   });
   if (!response) return unavailable;

@@ -4,6 +4,8 @@
 		reverse_proxy api:8000
 	}
 	handle {
-		reverse_proxy web:3000
+		reverse_proxy web:3000 {
+			header_up X-Chrysalis-Client-IP {http.request.remote.host}
+		}
 	}
 }

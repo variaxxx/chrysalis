@@ -55,4 +55,6 @@ export async function proxy(request: NextRequest) {
   return outgoing;
 }
 
-export const config = { matcher: ["/profiles/:path*", "/proxies/:path*"] };
+export const config = {
+  matcher: ["/profiles", "/profiles/((?!import(?:/|$)).*)", "/proxies/:path*"],
+};

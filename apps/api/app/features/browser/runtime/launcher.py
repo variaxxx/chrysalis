@@ -1,3 +1,4 @@
+import json
 import os
 import signal
 import subprocess
@@ -11,6 +12,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from logging import getLogger
 from pathlib import Path
+from shutil import rmtree
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -21,6 +24,7 @@ from ...proxies.model import ProxyConfig
 from ..errors import BrowserSessionLimit, UnsupportedBrowserEngine
 from ..model import EndReason, StopReason
 from ..repositories.sessions import BrowserSessionRepository
+from . import sandbox
 from .display import stop_for_runner
 from .protocol import (
     BROWSER_STARTED,
@@ -50,6 +54,7 @@ class BrowserProcess:
     profile_id: UUID
     process: subprocess.Popen[str]
     xvnc_directory: Path | None
+    network: subprocess.Popen[bytes] | None = None
     ready: bool = False
     finished: threading.Event = field(default_factory=threading.Event)
     stop_reason: StopReason | None = None
@@ -68,6 +73,38 @@ class BrowserLauncher:
         self._workers: dict[UUID, BrowserProcess] = {}
         self._pending: set[UUID] = set()
         self._closing = False
+        self._outcomes: dict[
+            UUID, tuple[Literal["stopped", "failed"], EndReason, int | None]
+        ] = {}
+
+    def finish(
+        self,
+        session_id: UUID,
+        status: Literal["stopped", "failed"],
+        reason: EndReason,
+        exit_code: int | None = None,
+    ) -> None:
+        """Record an outcome or keep it pending until PostgreSQL recovers."""
+        try:
+            self._sessions.finish(session_id, status, reason, exit_code)
+        except SQLAlchemyError:
+            with self._lock:
+                self._outcomes[session_id] = (status, reason, exit_code)
+            logger.warning(
+                "Deferred browser session outcome for %s", session_id
+            )
+
+    def flush_outcomes(self) -> None:
+        """Retry terminal writes without holding the worker registry lock."""
+        with self._lock:
+            pending = list(self._outcomes.items())
+        for session_id, outcome in pending:
+            try:
+                self._sessions.finish(session_id, *outcome)
+            except SQLAlchemyError:
+                return
+            with self._lock:
+                self._outcomes.pop(session_id, None)
 
     @contextmanager
     def reserve_slot(self, profile_id: UUID) -> Generator[None, None, None]:
@@ -117,38 +154,71 @@ class BrowserLauncher:
                 "This profile requires an unsupported browser engine"
             )
         worker_profile = WorkerProfile.model_validate(profile)
+        profile_directory = self._settings.profile_directory(
+            worker_profile.storage_key
+        )
+        isolated = sandbox.enabled()
         directory = None
         if self._settings.headless == "xvnc" and sys.platform == "linux":
             directory = Path(
                 tempfile.mkdtemp(prefix="chrysalis-xvnc-", dir="/tmp")
             )
+        process = None
+        info_read = info_write = None
         try:
+            if isolated:
+                info_read, info_write = os.pipe()
             request = WorkerLaunchRequest(
                 profile=worker_profile,
                 proxy=proxy,
                 settings=self._settings,
-                xvnc_directory=directory,
+                profile_directory=(
+                    sandbox.PROFILE_DIRECTORY if isolated else profile_directory
+                ),
+                xvnc_directory=(
+                    sandbox.VIEWER_DIRECTORY
+                    if isolated and directory is not None
+                    else directory
+                ),
             ).model_dump_json()
+            options = {"pass_fds": (info_write,)} if isolated else {}
             process = subprocess.Popen(
-                [sys.executable, "-m", "app.features.browser.runtime.runner"],
+                sandbox.worker_command(
+                    "app.features.browser.runtime.runner",
+                    profile_directory,
+                    viewer=directory,
+                    network_info=info_write,
+                ),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                start_new_session=directory is not None,
-                env={
-                    key: value
-                    for key, value in os.environ.items()
-                    if key.upper() != "CHRYSALIS_DATABASE_URL"
-                },
+                start_new_session=isolated or directory is not None,
+                env=sandbox.worker_environment(),
+                **options,
             )
+            worker = BrowserProcess(profile.id, process, directory)
+            if info_read is not None and info_write is not None:
+                os.close(info_write)
+                info_write = None
+                worker.network = self._start_network(info_read)
         except (OSError, ValueError):
+            if process is not None:
+                process.kill()
+                output, _ = process.communicate(timeout=5)
+                if output:
+                    logger.warning(
+                        "Browser sandbox setup failed: %s", output.strip()
+                    )
             if directory is not None:
-                directory.rmdir()
+                rmtree(directory)
             raise
-        worker = BrowserProcess(profile.id, process, directory)
+        finally:
+            for fd in (info_read, info_write):
+                if fd is not None:
+                    os.close(fd)
         with self._lock:
             self._workers[session_id] = worker
         try:
@@ -229,9 +299,26 @@ class BrowserLauncher:
             process.wait()
 
     @staticmethod
+    def _start_network(info_fd: int) -> subprocess.Popen[bytes]:
+        """Read the sandbox PID and bring up networking before bootstrap."""
+        import select
+
+        if not select.select([info_fd], [], [], 5)[0]:
+            raise OSError("Browser sandbox did not report readiness")
+        try:
+            pid = int(json.loads(os.read(info_fd, 4096))["child-pid"])
+        except (ValueError, KeyError) as error:
+            raise OSError("Browser sandbox could not start") from error
+        return sandbox.start_network(pid)
+
+    @staticmethod
     def _cleanup_worker(worker: BrowserProcess) -> None:
         """Remove the resources owned by the exited worker."""
-        if worker.xvnc_directory is not None:
+        if worker.network is not None:
+            sandbox.stop_network(worker.network)
+            if worker.xvnc_directory is not None:
+                rmtree(worker.xvnc_directory, ignore_errors=True)
+        elif worker.xvnc_directory is not None:
             cleanup_worker(worker.xvnc_directory, worker.process.pid)
         else:
             stop_for_runner(worker.process.pid)
@@ -291,13 +378,11 @@ class BrowserLauncher:
             with self._lock:
                 reason = worker.stop_reason
             if reason is not None:
-                self._sessions.finish(session_id, "stopped", reason, exit_code)
+                self.finish(session_id, "stopped", reason, exit_code)
             elif exit_code == 0 and ready:
-                self._sessions.finish(
-                    session_id, "stopped", "browser_closed", exit_code
-                )
+                self.finish(session_id, "stopped", "browser_closed", exit_code)
             else:
-                self._sessions.finish(
+                self.finish(
                     session_id,
                     "failed",
                     failure or ("process_crashed" if ready else "start_failed"),

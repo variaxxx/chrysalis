@@ -22,6 +22,14 @@ mode, Caddy serves the interface and forwards noVNC on the same domain. The
 browser process and its files stay on the server while you interact with it in
 your own browser.
 
+The Docker deployment runs each browser in a Bubblewrap sandbox with its own
+process, filesystem, and network namespaces. The browser can write to its
+profile and its temporary runtime files. The API retains the database and
+authentication credentials. The Docker host must support Linux user namespaces
+and expose `/dev/net/tun` for the sandbox's outbound networking. The Compose API
+service relaxes the outer Docker syscall and procfs restrictions so Bubblewrap
+can create the inner sandbox. Browser launches fail if sandbox setup fails.
+
 ![Chrysalis proxy dashboard with demonstration endpoints](docs/screenshots/proxies.png)
 
 ## Deploy with the interactive CLI

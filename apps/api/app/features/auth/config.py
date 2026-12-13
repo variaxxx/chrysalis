@@ -18,6 +18,7 @@ class AuthSettings(BaseSettings):
     auth_username: str
     auth_password_hash: SecretStr
     auth_jwt_secret: SecretStr
+    auth_web_host: str = ""
     cors_origins: tuple[str, ...] = ("http://localhost:3000",)
     ws_origins: tuple[str, ...] = (
         "http://localhost:3000",

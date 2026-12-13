@@ -12,10 +12,12 @@ import pathlib
 from dataclasses import dataclass
 from logging import getLogger
 from math import isfinite
+from stat import S_ISREG
 from typing import Any
 
 logger = getLogger("browser.fingerprint")
 FINGERPRINT_FILE = "fingerprint.json"
+MAX_FINGERPRINT_BYTES = 4 * 1024**2
 
 
 @dataclass(frozen=True)
@@ -49,8 +51,18 @@ class FingerprintSummary:
 
 
 def _read_fingerprint(path: pathlib.Path) -> dict:
-    """Read a fingerprint object from disk."""
-    data = json.loads(path.read_text(encoding="utf-8"))
+    """Read bounded metadata without following a browser-created symlink."""
+    if path.is_symlink() or path.parent.is_symlink():
+        raise ValueError("Invalid fingerprint path")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        if not S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("Invalid fingerprint file")
+        raw = stream.read(MAX_FINGERPRINT_BYTES + 1)
+    if len(raw) > MAX_FINGERPRINT_BYTES:
+        raise ValueError("Fingerprint metadata is too large")
+    data = json.loads(raw)
     if not isinstance(data, dict):
         raise TypeError("Fingerprint file must contain an object")
     return data
@@ -62,7 +74,7 @@ def summarize_fingerprint(
     """Read stored metadata without generating or changing a fingerprint."""
     try:
         data = _read_fingerprint(profile_dir / FINGERPRINT_FILE)
-    except (FileNotFoundError, TypeError, ValueError):
+    except (OSError, TypeError, ValueError):
         return None
     fingerprint = data.get("fingerprint")
     if not isinstance(fingerprint, dict):

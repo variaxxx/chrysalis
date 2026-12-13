@@ -18,10 +18,12 @@ services:
 
   web:
     build: ./apps/web
+    restart: unless-stopped
     init: true
     environment:
       HOSTNAME: ${CHRYSALIS_WEB_HOSTNAME}
       CHRYSALIS_API_URL: ${CHRYSALIS_API_URL}
+      CHRYSALIS_PUBLIC_ORIGIN: ${CHRYSALIS_PUBLIC_ORIGIN:-}
     depends_on:
       api:
         condition: service_healthy
@@ -30,8 +32,16 @@ services:
 
   api:
     build: ./apps/api
+    restart: unless-stopped
     init: true
     shm_size: 512m
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - systempaths=unconfined
+      - no-new-privileges:true
     tmpfs:
       - /tmp:mode=1777
     stop_grace_period: 30s
@@ -42,6 +52,7 @@ services:
       CHRYSALIS_XVNC_MAX_SESSIONS: ${CHRYSALIS_XVNC_MAX_SESSIONS}
       CHRYSALIS_RESTORE_TABS: ${CHRYSALIS_RESTORE_TABS}
       CHRYSALIS_AUTH_USERNAME: ${CHRYSALIS_AUTH_USERNAME}
+      CHRYSALIS_AUTH_WEB_HOST: web
       CHRYSALIS_AUTH_PASSWORD_HASH: ${CHRYSALIS_AUTH_PASSWORD_HASH}
       CHRYSALIS_AUTH_JWT_SECRET: ${CHRYSALIS_AUTH_JWT_SECRET}
       CHRYSALIS_CORS_ORIGINS: ${CHRYSALIS_CORS_ORIGINS}
@@ -57,13 +68,14 @@ services:
     volumes:
       - ${CHRYSALIS_STATE_MOUNT}:${CHRYSALIS_STATE_DIR}
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).close()"]
       interval: 5s
       timeout: 3s
       retries: 10
 
   postgres:
     image: postgres:17
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
