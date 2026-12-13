@@ -1,0 +1,13 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+
+:root {
+  color-scheme: light;
+  --accent: #0860f5;
+  --accent-foreground: #fff;
+  --field-border: color-mix(in oklab, var(--color-slate-200) 80%, transparent);
+  --field-border-width: 1px;
+  --surface-shadow: none;
+  --overlay-shadow: none;
+  --field-shadow: none;
+}

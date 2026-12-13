@@ -1,0 +1,11 @@
+{$CHRYSALIS_PUBLIC_ORIGIN} {
+	@viewer path_regexp ^/api/browser/sessions/[0-9a-f-]+/stream$
+	handle @viewer {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:3000 {
+			header_up X-Chrysalis-Client-IP {http.request.remote.host}
+		}
+	}
+}

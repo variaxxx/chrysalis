@@ -1,0 +1,97 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      CHRYSALIS_PUBLIC_ORIGIN: ${CHRYSALIS_PUBLIC_ORIGIN:-}
+    depends_on:
+      web:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  web:
+    build: ./apps/web
+    restart: unless-stopped
+    init: true
+    environment:
+      HOSTNAME: ${CHRYSALIS_WEB_HOSTNAME}
+      CHRYSALIS_API_URL: ${CHRYSALIS_API_URL}
+      CHRYSALIS_PUBLIC_ORIGIN: ${CHRYSALIS_PUBLIC_ORIGIN:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${CHRYSALIS_WEB_PORT}:3000"
+
+  api:
+    build: ./apps/api
+    restart: unless-stopped
+    init: true
+    shm_size: 512m
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - systempaths=unconfined
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:mode=1777
+    stop_grace_period: 30s
+    environment:
+      CHRYSALIS_DATABASE_URL: ${CHRYSALIS_DATABASE_URL}
+      CHRYSALIS_STATE_DIR: ${CHRYSALIS_STATE_DIR}
+      CHRYSALIS_HEADLESS: ${CHRYSALIS_HEADLESS}
+      CHRYSALIS_XVNC_MAX_SESSIONS: ${CHRYSALIS_XVNC_MAX_SESSIONS}
+      CHRYSALIS_RESTORE_TABS: ${CHRYSALIS_RESTORE_TABS}
+      CHRYSALIS_AUTH_USERNAME: ${CHRYSALIS_AUTH_USERNAME}
+      CHRYSALIS_AUTH_WEB_HOST: web
+      CHRYSALIS_AUTH_PASSWORD_HASH: ${CHRYSALIS_AUTH_PASSWORD_HASH}
+      CHRYSALIS_AUTH_JWT_SECRET: ${CHRYSALIS_AUTH_JWT_SECRET}
+      CHRYSALIS_CORS_ORIGINS: ${CHRYSALIS_CORS_ORIGINS}
+      CHRYSALIS_WS_ORIGINS: ${CHRYSALIS_WS_ORIGINS}
+      CHRYSALIS_WS_INTERNAL_HOST: ${CHRYSALIS_WS_INTERNAL_HOST}
+      CHRYSALIS_WS_LOOPBACK_HOST: ${CHRYSALIS_WS_LOOPBACK_HOST}
+      CHRYSALIS_PUBLIC_ORIGIN: ${CHRYSALIS_PUBLIC_ORIGIN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${CHRYSALIS_API_PORT}:8000"
+    volumes:
+      - ${CHRYSALIS_STATE_MOUNT}:${CHRYSALIS_STATE_DIR}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
+    name: chrysalis-postgres
+  caddy-data:
+  caddy-config:
