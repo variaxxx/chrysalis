@@ -52,12 +52,17 @@ def _describe(
             hosts = request.headers.getlist("host")
             internal_host = request.app.state.ws_internal_host
             loopback_host = request.app.state.ws_loopback_host
-            if (
-                internal_host
-                and hosts == [internal_host]
-                and is_loopback_authority(loopback_host)
-            ):
-                url = url.replace(netloc=loopback_host)
+            public_origin = request.app.state.public_origin
+            if internal_host and hosts == [internal_host]:
+                if public_origin:
+                    url = url.replace(
+                        scheme="wss",
+                        netloc=public_origin.removeprefix("https://"),
+                    )
+                elif is_loopback_authority(loopback_host):
+                    url = url.replace(netloc=loopback_host)
+                else:
+                    url = None
             elif not is_loopback_host(request):
                 url = None
             if url is not None:

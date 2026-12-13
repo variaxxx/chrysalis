@@ -86,6 +86,7 @@ def create_app() -> FastAPI:
     app.state.ws_origins = settings.ws_origins
     app.state.ws_internal_host = settings.ws_internal_host
     app.state.ws_loopback_host = settings.ws_loopback_host
+    app.state.public_origin = settings.public_origin
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),

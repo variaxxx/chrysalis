@@ -26,6 +26,18 @@ class AuthSettings(BaseSettings):
     )
     ws_internal_host: str = ""
     ws_loopback_host: str = ""
+    public_origin: str = ""
+
+    @field_validator("public_origin")
+    @classmethod
+    def validate_public_origin(cls, origin: str) -> str:
+        """Require a canonical HTTPS origin for remote viewer access."""
+        if origin:
+            cls.validate_origins((origin,))
+            parsed = urlsplit(origin)
+            if parsed.scheme != "https" or parsed.port == 443:
+                raise ValueError("use a canonical https:// origin")
+        return origin
 
     @field_validator("cors_origins", "ws_origins")
     @classmethod

@@ -9,6 +9,7 @@ pending=$root/.env.db-rotation
 helper=$root/tools/chrysalis-support.py
 image=
 temporary=
+https_stage=
 access_backup=
 menu_open=
 lock=$root/.env.console-lock.d
@@ -44,9 +45,11 @@ ensure_image() {
     fi
 }
 
-# Execute support code without network access or a Docker socket.
+# Execute support code with network access only for DNS checks.
 support() {
-    docker run --rm -i --network none \
+    local network=none
+    if [[ $1 == resolve-domain ]]; then network=bridge; fi
+    docker run --rm -i --network "$network" \
         --mount "type=bind,source=$helper,target=/chrysalis-support.py,readonly" \
         --entrypoint python "$image" /chrysalis-support.py "$@"
 }
@@ -67,6 +70,7 @@ cleanup() {
         fi
     fi
     [[ -z $temporary ]] || rm -f -- "$temporary"
+    [[ -z $https_stage ]] || rm -f -- "$https_stage"
     if [[ -f $lock/pid ]] && [[ $(< "$lock/pid") == "$$" ]]; then
         rm -f -- "$lock/pid"
         rmdir -- "$lock"
@@ -242,9 +246,54 @@ recreate_api() {
         --wait --wait-timeout 120 api
 }
 
+# Validate a hostname through DNS and return its HTTPS origin.
+choose_domain() {
+    local domain
+    printf 'Домен (например, chrysalis.example.com): '
+    IFS= read -r domain || return 1
+    public_origin=$(printf '%s' "$domain" | support resolve-domain)
+}
+
+# Add Caddy to a staged config and check the active Compose profile.
+stage_https() {
+    local source=$1 services
+    https_stage=$(mktemp "$root/.env.console-XXXXXX") || return 1
+    if ! { cat -- "$source" && printf '\0%s' "$public_origin"; } |
+        support enable-https > "$https_stage"; then
+        return 1
+    fi
+    if ! services=$(compose "$https_stage" config --services) || ! grep -Fxq caddy <<< "$services"; then
+        printf 'Профиль https не активирован. Проверьте COMPOSE_PROFILES.\n' >&2
+        return 1
+    fi
+    [[ -z $temporary ]] || rm -f -- "$temporary"
+    temporary=$https_stage
+    https_stage=
+}
+
+# Build the stack and wait until its services are ready.
+start_stack() {
+    compose "$env_file" up --build --wait --wait-timeout 120 || return 1
+    if [[ -n $public_origin ]]; then
+        printf 'Интерфейс: %s\n' "$public_origin"
+    else
+        printf 'Порт интерфейса: '
+        compose "$env_file" port web 3000
+    fi
+}
+
+# Configure a domain for an existing deployment and apply the change.
+configure_https() {
+    local public_origin
+    ensure_image && choose_domain && stage_https "$env_file" || return 1
+    mv -f -- "$temporary" "$env_file" || return 1
+    temporary=
+    start_stack
+}
+
 # Create fresh credentials or launch the stack with its existing environment.
 deploy() {
-    local volume volumes jwt db_password
+    local volume volumes jwt db_password public_origin=
     if [[ ! -e $env_file ]]; then
         volume=$(compose "$template" config | awk '
             /^volumes:$/ { volumes = 1 }
@@ -258,7 +307,13 @@ deploy() {
             printf 'Том PostgreSQL уже существует. Восстановите прежний .env.\n' >&2
             return 1
         fi
-        ensure_image && choose_username admin && choose_password || return 1
+        menu 'Как открыть Chrysalis?' 'Локально по HTTP' 'По HTTPS на своём домене' 'Назад' || return 1
+        case $selection in
+            0) ensure_image || return 1 ;;
+            1) ensure_image && choose_domain || return 1 ;;
+            *) return 1 ;;
+        esac
+        choose_username admin && choose_password || return 1
         jwt=$(support generate 32 </dev/null) || return 1
         db_password=$(support generate 32 </dev/null) || return 1
         prepare "$template" CHRYSALIS_AUTH_USERNAME "$username" \
@@ -267,14 +322,13 @@ deploy() {
         validate_access "$temporary" CHRYSALIS_AUTH_USERNAME "$username" \
             CHRYSALIS_AUTH_PASSWORD_HASH "$password_hash" \
             CHRYSALIS_AUTH_JWT_SECRET "$jwt" || return 1
+        if [[ -n $public_origin ]]; then stage_https "$temporary" || return 1; fi
         mv -f -- "$temporary" "$env_file" || return 1
         temporary=
     else
         confirm 'Собрать и запустить стек с текущими настройками?' || return 1
     fi
-    compose "$env_file" up --build --wait --wait-timeout 120 || return 1
-    printf 'Порт интерфейса: '
-    compose "$env_file" port web 3000
+    start_stack
 }
 
 # Apply one administrator setting, restoring the old environment on failure.
@@ -404,11 +458,12 @@ deployment_menu() {
         run_change deploy
         return
     fi
-    menu 'Развёртывание' 'Собрать и запустить' 'Перезапустить стек' 'Остановить стек' 'Назад' || return 0
+    menu 'Развёртывание' 'Собрать и запустить' 'Перезапустить стек' 'Остановить стек' 'Настроить HTTPS-домен' 'Назад' || return 0
     case $selection in
         0) run_change deploy ;;
         1) run_change manage_stack restart ;;
         2) run_change manage_stack stop ;;
+        3) run_change configure_https ;;
     esac
 }
 

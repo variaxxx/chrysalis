@@ -1,4 +1,21 @@
 services:
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      CHRYSALIS_PUBLIC_ORIGIN: ${CHRYSALIS_PUBLIC_ORIGIN:-}
+    depends_on:
+      web:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
   web:
     build: ./apps/web
     init: true
@@ -31,6 +48,7 @@ services:
       CHRYSALIS_WS_ORIGINS: ${CHRYSALIS_WS_ORIGINS}
       CHRYSALIS_WS_INTERNAL_HOST: ${CHRYSALIS_WS_INTERNAL_HOST}
       CHRYSALIS_WS_LOOPBACK_HOST: ${CHRYSALIS_WS_LOOPBACK_HOST}
+      CHRYSALIS_PUBLIC_ORIGIN: ${CHRYSALIS_PUBLIC_ORIGIN:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -63,3 +81,5 @@ services:
 volumes:
   postgres-data:
     name: chrysalis-postgres
+  caddy-data:
+  caddy-config:

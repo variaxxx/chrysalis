@@ -37,11 +37,18 @@ def is_loopback_authority(value: str) -> bool:
         return False
 
 
-def _allows_origin(websocket: WebSocket) -> bool:
-    """Require the API origin or an explicitly configured viewer origin."""
+def _allows_viewer(websocket: WebSocket) -> bool:
+    """Check the exact public host and origin or the local viewer allowlist."""
+    origins = websocket.headers.getlist("origin")
+    public_origin = websocket.app.state.public_origin
+    if public_origin and websocket.headers.getlist("host") == [
+        public_origin.removeprefix("https://")
+    ]:
+        return origins == [public_origin]
+    if not is_loopback_host(websocket):
+        return False
     scheme = "https" if websocket.scope["scheme"] == "wss" else "http"
     expected = f"{scheme}://{websocket.headers['host'].lower()}"
-    origins = websocket.headers.getlist("origin")
     return len(origins) == 1 and origins[0] in (
         expected,
         *websocket.app.state.ws_origins,
@@ -83,7 +90,7 @@ async def browser_stream(
     launcher: FromDishka[BrowserLauncher],
 ) -> None:
     """Bridge the viewer to its current session's private Unix socket."""
-    if not is_loopback_host(websocket) or not _allows_origin(websocket):
+    if not _allows_viewer(websocket):
         await websocket.close(code=1008)
         return
     prefix = "chrysalis."

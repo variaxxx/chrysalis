@@ -1,7 +1,9 @@
 """Operations requiring API dependencies, run only inside the API image."""
 
+import ipaddress
 import json
 import re
+import socket
 import sys
 from io import StringIO
 from secrets import token_urlsafe
@@ -145,6 +147,61 @@ def merge(current, pending):
     return update(current, changes)
 
 
+def resolve_domain(domain):
+    """Normalize a public hostname and verify its IPv4 or IPv6 resolution."""
+    try:
+        domain = domain.strip().removesuffix(".").encode("idna").decode().lower()
+    except UnicodeError:
+        raise ValueError("Введите доменное имя без схемы, порта или пути.") from None
+    labels = domain.split(".")
+    if (
+        len(domain) > 253
+        or len(labels) < 2
+        or labels[-1].isdigit()
+        or any(
+            not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+            for label in labels
+        )
+    ):
+        raise ValueError("Введите доменное имя без схемы, порта или пути.")
+    try:
+        records = socket.getaddrinfo(domain + ".", 443, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        raise ValueError(
+            "DNS не вернул запись A или AAAA. Проверьте настройки домена."
+        ) from None
+    addresses = sorted({record[4][0] for record in records})
+    if not addresses or any(
+        not (address := ipaddress.ip_address(value)).is_global or address.is_multicast
+        for value in addresses
+    ):
+        raise ValueError("Записи A и AAAA должны указывать на публичные IP-адреса.")
+    print(f"DNS: {domain} → {', '.join(addresses)}", file=sys.stderr)
+    print(
+        "Проверьте, что эти адреса принадлежат серверу или его балансировщику.",
+        file=sys.stderr,
+    )
+    return f"https://{domain}"
+
+
+def enable_https(content, origin):
+    """Enable Caddy while retaining any existing Compose profiles."""
+    configured = {item.key: item.value for item in entries(content)}
+    profiles = [
+        profile.strip()
+        for profile in (configured.get("COMPOSE_PROFILES") or "").split(",")
+    ]
+    if "https" not in profiles:
+        profiles.append("https")
+    return update(
+        content,
+        {
+            "CHRYSALIS_PUBLIC_ORIGIN": origin,
+            "COMPOSE_PROFILES": ",".join(filter(None, profiles)),
+        },
+    )
+
+
 def main():
     """Execute the requested container operation over standard input."""
     task = sys.argv[1]
@@ -162,6 +219,10 @@ def main():
             print(candidate(*parts), end="")
         elif task == "merge":
             print(merge(*parts), end="")
+        elif task == "resolve-domain":
+            print(resolve_domain(parts[0]))
+        elif task == "enable-https":
+            print(enable_https(*parts), end="")
         elif task == "rotate":
             rotate(*parts)
         elif task == "validate-db":
