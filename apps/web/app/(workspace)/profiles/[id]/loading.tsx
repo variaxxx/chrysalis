@@ -1,4 +1,6 @@
-/** Shows loading feedback below the persistent profile header and tabs. */
+import { LoadingState, SettingsSkeleton } from "../../../../features/shared/ui/page-skeletons";
+
+/** Shows a section placeholder beneath the persistent profile navigation. */
 export default function ProfileLoading() {
-  return <p role="status" className="rounded-2xl bg-white p-5 text-sm text-slate-600">Loading section…</p>;
+  return <LoadingState label="Loading profile section"><SettingsSkeleton /></LoadingState>;
 }
