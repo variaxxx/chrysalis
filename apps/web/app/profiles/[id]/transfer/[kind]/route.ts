@@ -1,3 +1,5 @@
+import { unavailablePage } from "../../../../../features/shared/api/unavailable-response";
+import { isApiUnavailable, unavailableMessage } from "../../../../../features/shared/api/failure";
 import { NextResponse, type NextRequest } from "next/server";
 import { accessCookie, authRequest, refreshCookie, withSession, writeSession } from "../../../../../features/auth/session";
 import { profileHref, profilePageNumber } from "../../../../../features/profiles/profile-links";
@@ -14,7 +16,7 @@ function transferUrl(id: string, operation: "cookies" | "export") {
 /** Streams profile downloads to the browser and sends download failures back to Data. */
 export async function GET(request: NextRequest, { params }: Context) {
   const { id, kind } = await params;
-  if (kind !== "zip" && kind !== "cookies") return new NextResponse(null, { status: 404 });
+  if (kind !== "zip" && kind !== "cookies") return NextResponse.json({ detail: "Download not found." }, { status: 404 });
 
   const url = transferUrl(id, kind === "zip" ? "export" : "cookies");
   if (kind === "cookies") {
@@ -43,6 +45,9 @@ export async function GET(request: NextRequest, { params }: Context) {
     const length = response.headers.get("Content-Length");
     if (length && !response.headers.has("Content-Encoding")) headers.set("Content-Length", length);
     outgoing = new NextResponse(response.body, { headers });
+  } else if (isApiUnavailable(response)) {
+    await response?.body?.cancel();
+    outgoing = await unavailablePage(request.method === "HEAD");
   } else {
     await response?.body?.cancel();
     const page = profilePageNumber(request.nextUrl.searchParams.get("page") ?? undefined);
@@ -78,7 +83,11 @@ export async function POST(request: NextRequest, { params }: Context) {
   });
 
   if (!response?.ok) {
-    return NextResponse.json({ detail: "Could not authenticate the import." }, { status: response?.status ?? 503 });
+    const unavailable = isApiUnavailable(response);
+    return NextResponse.json({ detail: unavailable ? unavailableMessage : "Could not authenticate the import." }, {
+      status: unavailable ? 503 : response?.status,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
   const init: RequestInit & { duplex: "half" } = {
@@ -92,7 +101,7 @@ export async function POST(request: NextRequest, { params }: Context) {
   const upload = await fetch(transferUrl(id, "cookies"), init).catch(() => null);
   const outgoing = upload
     ? new NextResponse(upload.body, { status: upload.status, headers: { "Content-Type": "application/json" } })
-    : NextResponse.json({ detail: "Could not import cookies." }, { status: 502 });
+    : NextResponse.json({ detail: unavailableMessage }, { status: 503 });
   outgoing.headers.set("Cache-Control", "no-store");
   if (tokens) writeSession(outgoing.cookies, tokens);
   return outgoing;

@@ -1,5 +1,7 @@
 "use client";
 
+import { isApiUnavailable, unavailableMessage } from "../shared/api/failure";
+
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type RFB from "@novnc/novnc";
@@ -47,6 +49,14 @@ export function useBrowserViewer(id: string, initialStatus: string) {
         if (controller.signal.aborted) return;
         if (response.status === 401 || (response.redirected && new URL(response.url).pathname === "/login")) {
           router.replace("/login");
+          return;
+        }
+        if (response.status === 404) {
+          setState({ phase: "unavailable", status: "stopped", message: "This profile could not be found. It may have been deleted." });
+          return;
+        }
+        if (isApiUnavailable(response)) {
+          setState({ phase: "disconnected", status, message: unavailableMessage });
           return;
         }
         if (!response.ok) throw new Error("Browser status is unavailable");

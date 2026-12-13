@@ -1,3 +1,4 @@
+import { isApiUnavailable, unavailableMessage } from "../../../features/shared/api/failure";
 import { accessCookie, authRequest, refreshCookie, withSession, writeSession } from "../../../features/auth/session";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -17,7 +18,11 @@ export async function POST(request: NextRequest) {
   });
 
   if (!response?.ok) {
-    return NextResponse.json({ detail: "Could not authenticate the upload." }, { status: response?.status ?? 503 });
+    const unavailable = isApiUnavailable(response);
+    return NextResponse.json({ detail: unavailable ? unavailableMessage : "Could not authenticate the upload." }, {
+      status: unavailable ? 503 : response?.status,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
   const base = process.env.CHRYSALIS_API_URL ?? "http://127.0.0.1:8000";
@@ -35,7 +40,7 @@ export async function POST(request: NextRequest) {
   const upload = await fetch(url, init).catch(() => null);
   const outgoing = upload
     ? new NextResponse(upload.body, { status: upload.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } })
-    : NextResponse.json({ detail: "Could not upload the archive." }, { status: 502 });
+    : NextResponse.json({ detail: unavailableMessage }, { status: 503 });
   if (tokens) writeSession(outgoing.cookies, tokens);
   return outgoing;
 }

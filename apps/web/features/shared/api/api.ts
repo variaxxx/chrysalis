@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { accessCookie } from "../../auth/session";
+import { isApiUnavailable, unavailableMessage } from "./failure";
 
 /** Sends an authenticated request to a workspace endpoint. */
 export function sendApi(path: string, token: string | undefined, init?: RequestInit) {
@@ -18,7 +19,9 @@ export function sendApi(path: string, token: string | undefined, init?: RequestI
 
 /** Reads API data and lets callers handle a missing record. */
 export async function findApi<T>(path: string): Promise<T | null> {
-  const response = await sendApi(path, (await cookies()).get(accessCookie)?.value);
+  const token = (await cookies()).get(accessCookie)?.value;
+  const response = await sendApi(path, token).catch(() => null);
+  if (!response || isApiUnavailable(response)) throw new Error(unavailableMessage);
   if (response.status === 401) redirect("/login");
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Could not load browser manager data");

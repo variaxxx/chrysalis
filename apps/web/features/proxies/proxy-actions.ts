@@ -3,6 +3,7 @@
 import { withListQuery } from "../shared/list-query";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { isApiUnavailable, unavailableMessage } from "../shared/api/failure";
 import { errorMessage, mutate } from "../shared/api/mutations";
 import type { Proxy, ProxyCheck } from "./proxy-models";
 import { isSocks4, type ProxyFormErrors, type ProxyFormField } from "./proxy-fields";
@@ -40,6 +41,7 @@ function proxyErrorField(message: string): ProxyFormField | undefined {
 
 /** Returns field errors without echoing submitted credentials. */
 async function proxyFormErrors(response: Response | null, socks4: boolean): Promise<ProxyFormErrors> {
+  if (isApiUnavailable(response)) return { form: unavailableMessage };
   const detail = (await response?.json().catch(() => null))?.detail;
   if (response?.status === 409) return { name: "A proxy with this name already exists." };
   if (response?.status === 404) return { form: "This proxy no longer exists." };

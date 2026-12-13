@@ -1,3 +1,5 @@
+import { unavailableMessage } from "./features/shared/api/failure";
+import { unavailablePage } from "./features/shared/api/unavailable-response";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   accessCookie,
@@ -34,9 +36,21 @@ export async function proxy(request: NextRequest) {
     request.cookies.set(accessCookie, tokens.access_token);
     request.cookies.set(refreshCookie, tokens.refresh_token);
   }
-  const outgoing = response?.ok
-    ? NextResponse.next({ request: { headers: request.headers } })
-    : new NextResponse(null, { status: 503, headers: { "Cache-Control": "no-store" } });
+  if (!response?.ok) {
+    if (/^\/profiles\/[^/]+\/browser\/connection\/?$/.test(request.nextUrl.pathname)) {
+      const headers = { "Cache-Control": "no-store" };
+      const outgoing = request.method === "HEAD"
+        ? new NextResponse(null, { status: 503, headers })
+        : NextResponse.json({ detail: unavailableMessage }, { status: 503, headers });
+      if (tokens) writeSession(outgoing.cookies, tokens);
+      return outgoing;
+    }
+    const outgoing = await unavailablePage(request.method === "HEAD");
+    if (tokens) writeSession(outgoing.cookies, tokens);
+    return outgoing;
+  }
+
+  const outgoing = NextResponse.next({ request: { headers: request.headers } });
   if (tokens) writeSession(outgoing.cookies, tokens);
   return outgoing;
 }

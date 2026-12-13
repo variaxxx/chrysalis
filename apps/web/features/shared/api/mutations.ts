@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { accessCookie, refreshCookie, saveSession, withSession } from "../../auth/session";
+import { isApiUnavailable, unavailableMessage } from "./failure";
 import { sendApi } from "./api";
 
 /** Runs a workspace mutation with one retry after an expired access token. */
@@ -15,7 +16,9 @@ export async function mutate(path: string, init: RequestInit) {
 
 /** Returns a safe, human-readable API error. */
 export async function errorMessage(response: Response | null) {
+  if (isApiUnavailable(response)) return unavailableMessage;
   const body = await response?.json().catch(() => null);
   if (typeof body?.detail === "string") return body.detail;
+  if (response?.status === 404) return "This item could not be found. It may have been deleted.";
   return response?.status === 422 ? "Check the submitted fields." : "The request could not be completed.";
 }
