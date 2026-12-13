@@ -1,2 +1,13 @@
 @import "tailwindcss";
 @import "@heroui/styles";
+
+:root {
+  color-scheme: light;
+  --accent: #0860f5;
+  --accent-foreground: #fff;
+  --field-border: #8594aa;
+  --field-border-width: 1px;
+  --surface-shadow: none;
+  --overlay-shadow: none;
+  --field-shadow: none;
+}
