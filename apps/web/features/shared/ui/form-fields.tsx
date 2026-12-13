@@ -5,7 +5,7 @@ import { Chip, ComboBox, Input, Label, ListBox, Select } from "@heroui/react";
 import { useId, useRef, useState } from "react";
 
 type Option = { id: string; label: string };
-const fieldSurface = "h-11 min-h-11 rounded-xl bg-slate-100 px-3 py-0 text-sm shadow-none hover:bg-slate-200/70 [--border-width-field:0px]";
+const fieldSurface = "h-11 min-h-11 rounded-xl border border-slate-200/80 bg-slate-100 px-3 py-0 text-sm shadow-none hover:bg-slate-200/70";
 const popoverClass = "max-h-64 rounded-xl bg-white shadow-lg";
 
 type ChoiceProps = {
@@ -16,11 +16,12 @@ type ChoiceProps = {
 };
 
 /** Renders a HeroUI selector for a short list of choices. */
-export function ChoiceField({ label, name, options, value, onChange }: ChoiceProps & {
+export function ChoiceField({ label, name, options, value, onChange, error }: ChoiceProps & {
   onChange?: (key: string) => void;
+  error?: string;
 }) {
   return (
-    <Select fullWidth name={name}
+    <Select fullWidth name={name} isInvalid={Boolean(error)}
       defaultSelectedKey={onChange ? undefined : value}
       selectedKey={onChange ? value : undefined}
       onSelectionChange={onChange ? (key) => { if (typeof key === "string") onChange(key); } : undefined}>
@@ -34,6 +35,7 @@ export function ChoiceField({ label, name, options, value, onChange }: ChoicePro
           {(item) => <ListBox.Item id={item.id} textValue={item.label}>{item.label}<ListBox.ItemIndicator /></ListBox.Item>}
         </ListBox>
       </Select.Popover>
+      {error && <p slot="errorMessage" role="alert" className="mt-1 text-sm text-red-700">{error}</p>}
     </Select>
   );
 }
@@ -66,7 +68,7 @@ export function TagsField({ initialTags }: { initialTags: string[] }) {
   return (
     <div className="min-w-0 sm:col-span-2">
       <label htmlFor={id} className="text-sm font-medium">Tags</label>
-      <div className="mt-1 flex min-h-11 flex-wrap items-center gap-1.5 rounded-xl bg-slate-100 px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-blue-500">
+      <div className="mt-1 flex min-h-11 flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-100 px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-blue-500">
         {tags.map((tag) => (
           <Chip key={tag} className="max-w-full gap-1 rounded-md bg-white py-0.5 pl-2 pr-1 text-slate-800 shadow-none">
             <Chip.Label className="max-w-56 truncate" title={tag}>{tag}</Chip.Label>

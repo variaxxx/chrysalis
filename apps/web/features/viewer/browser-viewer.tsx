@@ -4,9 +4,9 @@ import { ArrowLeft, ArrowRotateRight, ArrowsExpand, Display, Play, Square, Xmark
 import { AlertDialog, Button } from "@heroui/react";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { browserAction } from "../workspace/actions";
-import { BrowserStatus } from "../workspace/browser-status";
-import { secondary } from "../workspace/models";
+import { browserAction } from "./actions";
+import { BrowserStatus } from "./browser-status-badge";
+import { secondary } from "../shared/ui/button-styles";
 import { useBrowserViewer } from "./use-browser-viewer";
 
 const phaseLabels = {

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { accessCookie, authRequest, refreshCookie, withSession, writeSession } from "../../../../../features/auth/session";
-import { profileHref, profilePageNumber } from "../../../../../features/workspace/profile-links";
+import { profileHref, profilePageNumber } from "../../../../../features/profiles/profile-links";
 
 type Context = { params: Promise<{ id: string; kind: string }> };
 const maxCookieBytes = 16 * 1024 ** 2;

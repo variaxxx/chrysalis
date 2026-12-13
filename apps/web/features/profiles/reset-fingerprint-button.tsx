@@ -3,7 +3,7 @@
 import { ArrowRotateLeft } from "@gravity-ui/icons";
 import { AlertDialog, Button } from "@heroui/react";
 import { useState, useTransition } from "react";
-import { resetProfileFingerprint } from "./actions";
+import { resetProfileFingerprint } from "./profile-actions";
 
 /** Confirms fingerprint reset and reports when regeneration will take place. */
 export function ResetFingerprintButton({ id, disabled }: { id: string; disabled: boolean }) {

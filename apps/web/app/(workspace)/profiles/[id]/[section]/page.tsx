@@ -1,14 +1,14 @@
 import { notFound, redirect } from "next/navigation";
-import { findApi, readApi } from "../../../../../features/workspace/api";
-import type { Proxy } from "../../../../../features/workspace/models";
-import { ProfileData } from "../../../../../features/workspace/profile-data";
-import { ProfileDialog } from "../../../../../features/workspace/profile-dialog";
-import { ProfileFingerprint, type FingerprintSummary } from "../../../../../features/workspace/profile-fingerprint";
-import { isProfileSection, profileHref, profilePageNumber } from "../../../../../features/workspace/profile-links";
-import { ProfileBreadcrumb } from "../../../../../features/workspace/profile-navigation";
-import { readProfileOptions } from "../../../../../features/workspace/profile-options";
-import { findProfile } from "../../../../../features/workspace/profile-record";
-import { ProfileSessions, type SessionPage } from "../../../../../features/workspace/profile-sessions";
+import { findApi, readApi } from "../../../../../features/shared/api/api";
+import type { Proxy } from "../../../../../features/proxies/proxy-models";
+import { ProfileData } from "../../../../../features/profiles/profile-data";
+import { ProfileDialog } from "../../../../../features/profiles/profile-dialog";
+import { ProfileFingerprint, type FingerprintSummary } from "../../../../../features/profiles/profile-fingerprint";
+import { isProfileSection, profileHref, profilePageNumber } from "../../../../../features/profiles/profile-links";
+import { ProfileBreadcrumb } from "../../../../../features/profiles/profile-navigation";
+import { readProfileOptions } from "../../../../../features/profiles/profile-options";
+import { findProfile } from "../../../../../features/profiles/profile-record";
+import { ProfileSessions, type SessionPage } from "../../../../../features/profiles/profile-sessions";
 
 const sessionPageSize = 25;
 const titles = { sessions: "Sessions", fingerprint: "Fingerprint", data: "Data" };

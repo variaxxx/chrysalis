@@ -7,7 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const sections = [{ name: "Profiles", href: "/profiles", icon: Display }, { name: "Proxies", href: "/proxies", icon: PlugConnection }];
-const navClass = "flex min-h-12 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 aria-[current=page]:bg-blue-50 aria-[current=page]:text-blue-800";
+const navClass = "flex min-h-12 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 motion-safe:transition-colors motion-safe:duration-200 hover:bg-slate-100 aria-[current=page]:bg-blue-50 aria-[current=page]:text-blue-800";
 
 /** Marks the active workspace section on desktop and mobile. */
 export function WorkspaceNavigation({ onNavigate }: { onNavigate?: () => void }) {
@@ -41,7 +41,7 @@ export function MobileWorkspaceNavigation({ signOut }: { signOut: ReactNode }) {
   }, [open]);
 
   return (
-    <header className="flex items-center gap-3 bg-white px-4 py-2.5 md:hidden">
+    <header className="flex items-center gap-3 border-b border-slate-200/80 bg-white px-4 py-2.5 md:hidden">
       <Drawer isOpen={open} onOpenChange={setOpen}>
         <Drawer.Trigger aria-label="Open menu"
           className="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-800 hover:bg-slate-200/75">

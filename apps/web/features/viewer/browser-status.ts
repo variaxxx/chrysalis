@@ -1,4 +1,4 @@
-import { readApi } from "../workspace/api";
+import { readApi } from "../shared/api/api";
 
 type BrowserStatusResponse = {
   status: string;

@@ -4,10 +4,10 @@ import { ArrowDownToLine, ArrowUpFromLine, FileZipper } from "@gravity-ui/icons"
 import { Button } from "@heroui/react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { primary, secondary } from "./models";
-import { WorkspaceModal } from "./workspace-modal";
+import { primary, secondary } from "../shared/ui/button-styles";
+import { WorkspaceModal } from "../shared/ui/workspace-modal";
 
-const inputClass = "mt-1 block min-h-11 w-full rounded-xl bg-slate-100 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
+const inputClass = "mt-1 block min-h-11 w-full rounded-xl border border-slate-200/80 bg-slate-100 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-600";
 const cookieLimit = 16 * 1024 ** 2;
 
 /** Presents ZIP and cookie transfers while keeping browser data out of the page. */

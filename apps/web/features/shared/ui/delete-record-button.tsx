@@ -2,36 +2,36 @@
 
 import { TrashBin } from "@gravity-ui/icons";
 import { AlertDialog, Button } from "@heroui/react";
+import Link from "next/link";
 import { useState, useTransition } from "react";
-import { deleteRecord } from "./actions";
+
+type DeleteError = { message: string; link?: { href: string; label: string } };
 
 /** Confirms deletion in a HeroUI alert dialog and preserves errors for retry. */
 export function DeleteRecordButton({
-  section,
-  id,
+  recordType,
+  onDelete,
+  description,
   name,
   disabled,
   inMenu,
-  returnPage,
 }: {
-  section: "profiles" | "proxies";
-  id: string;
+  recordType: string;
+  onDelete: () => Promise<DeleteError | null>;
+  description?: string;
   name: string;
   disabled?: boolean;
   inMenu?: boolean;
-  returnPage?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const isProfile = section === "profiles";
-  const recordType = isProfile ? "profile" : "proxy";
+  const [error, setError] = useState<DeleteError | null>(null);
 
   /** Keeps the confirmation open if the server rejects the deletion. */
   function confirm() {
     setError(null);
     start(async () => {
-      const failure = await deleteRecord(section, id, returnPage);
+      const failure = await onDelete();
       if (failure) setError(failure);
       else setOpen(false);
     });
@@ -66,16 +66,15 @@ export function DeleteRecordButton({
             <AlertDialog.Body>
               <p>
                 <strong className="break-words font-semibold">{name}</strong>{" "}
-                will be removed from {isProfile ? "Profiles" : "Proxies"}.
+                will be removed.
               </p>
-              {isProfile && (
-                <p className="mt-2">
-                  Browser files and session history will be kept.
-                </p>
-              )}
+              {description && <p className="mt-2">{description}</p>}
               {error && (
                 <p role="alert" className="mt-3 text-sm text-red-700">
-                  {error}
+                  {error.message}
+                  {error.link && (
+                    <> <Link href={error.link.href} className="font-medium underline">{error.link.label}</Link></>
+                  )}
                 </p>
               )}
             </AlertDialog.Body>

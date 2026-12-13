@@ -2,8 +2,8 @@
 
 import { Button } from "@heroui/react";
 import { useState } from "react";
-import { BrowserStatus } from "./browser-status";
-import { WorkspaceModal } from "./workspace-modal";
+import { BrowserStatus } from "../viewer/browser-status-badge";
+import { WorkspaceModal } from "../shared/ui/workspace-modal";
 
 /** Shows complete session diagnostics without expanding the history table. */
 export function SessionDetailsDialog({ profileName, status, fields }: {

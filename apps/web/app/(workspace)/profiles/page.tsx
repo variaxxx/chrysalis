@@ -1,22 +1,19 @@
 import { ChevronLeft, ChevronRight, Display, Plus } from "@gravity-ui/icons";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { BrowserStatus } from "../../../features/workspace/browser-status";
-import { readApi } from "../../../features/workspace/api";
-import { ImportZip } from "../../../features/workspace/import-zip";
-import {
-  primary,
-  secondary,
-  type Profile,
-  type Proxy,
-} from "../../../features/workspace/models";
-import { readProfileOptions } from "../../../features/workspace/profile-options";
-import { ProfileDialog } from "../../../features/workspace/profile-dialog";
+import { BrowserStatus } from "../../../features/viewer/browser-status-badge";
+import { readApi } from "../../../features/shared/api/api";
+import { ImportZip } from "../../../features/profiles/import-zip";
+import { primary, secondary } from "../../../features/shared/ui/button-styles";
+import { type Profile } from "../../../features/profiles/profile-models";
+import { type Proxy } from "../../../features/proxies/proxy-models";
+import { readProfileOptions } from "../../../features/profiles/profile-options";
+import { ProfileDialog } from "../../../features/profiles/profile-dialog";
 import {
   profileHref,
   profilePageNumber,
-} from "../../../features/workspace/profile-links";
-import { RowActions } from "../../../features/workspace/row-actions";
+} from "../../../features/profiles/profile-links";
+import { RowActions } from "../../../features/profiles/row-actions";
 
 const pageSize = 25;
 const columns = [
@@ -101,7 +98,7 @@ export default async function ProfilesPage({
       >
         {rows.length ? (
           <>
-            <table className="hidden w-full table-fixed text-left text-sm xl:table">
+            <table className="hidden w-full table-fixed rounded-2xl text-left text-sm xl:table">
               <colgroup>
                 <col className="w-[18%]" />
                 <col className="w-[8%]" />
@@ -128,7 +125,7 @@ export default async function ProfilesPage({
                 {rows.map((profile) => (
                   <tr
                     key={profile.id}
-                    className="relative hover:bg-blue-50/50 [&>td]:px-3 [&>td]:py-3"
+                    className="relative [&>*]:transition-colors hover:[&>*]:bg-slate-50 last:[&>:first-child]:rounded-bl-2xl last:[&>:last-child]:rounded-br-2xl [&>td]:px-3 [&>td]:py-3"
                   >
                     <th scope="row" className="break-words py-3 pr-3 pl-5">
                       <Link href={profile.href} className={profileLink}>
@@ -151,7 +148,6 @@ export default async function ProfilesPage({
                     <td className="pr-5!">
                       <div className={rowControls}>
                         <RowActions
-                          section="profiles"
                           id={profile.id}
                           name={profile.name}
                           status={profile.browser_status}
@@ -169,7 +165,7 @@ export default async function ProfilesPage({
               {rows.map((profile) => (
                 <li
                   key={profile.id}
-                  className="relative flex min-w-0 flex-col gap-4 rounded-2xl bg-white p-4 transition-colors hover:bg-blue-50/50 sm:p-5"
+                  className="relative flex min-w-0 flex-col gap-4 rounded-2xl bg-white p-4 border border-slate-200/80 transition-colors hover:border-slate-400 sm:p-5"
                 >
                   <div className="flex min-w-0 items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -207,7 +203,6 @@ export default async function ProfilesPage({
                   )}
                   <div className={`${rowControls} mt-auto`}>
                     <RowActions
-                      section="profiles"
                       id={profile.id}
                       name={profile.name}
                       status={profile.browser_status}

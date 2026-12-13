@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { BrowserViewer } from "../../../../features/viewer/browser-viewer";
-import { isProfileSection, profileHref, profilePageNumber } from "../../../../features/workspace/profile-links";
-import { findProfile } from "../../../../features/workspace/profile-record";
+import { isProfileSection, profileHref, profilePageNumber } from "../../../../features/profiles/profile-links";
+import { findProfile } from "../../../../features/profiles/profile-record";
 
 /** Opens the browser viewer outside the profile navigation layout. */
 export default async function BrowserViewerPage({ params, searchParams }: {

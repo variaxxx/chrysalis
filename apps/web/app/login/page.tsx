@@ -18,7 +18,7 @@ export default async function LoginPage({
   const { logout } = await searchParams;
 
   return (
-    <main className="relative grid min-h-dvh grid-rows-[auto_1fr] bg-surface lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:grid-rows-1 lg:gap-4 lg:p-4">
+    <main className="relative grid min-h-dvh grid-rows-[auto_1fr] bg-slate-50 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:grid-rows-1 lg:gap-4 lg:p-4">
       <header className="z-10 px-6 pt-7 sm:px-10 lg:absolute lg:left-4 lg:top-4 lg:px-10 lg:pt-10">
         <Link href="/" className="inline-flex items-center gap-3 text-lg font-semibold" aria-label="chrysalis home">
           <Image src="/logo.svg" alt="" width={32} height={22} />
@@ -26,7 +26,7 @@ export default async function LoginPage({
         </Link>
       </header>
 
-      <div className="hidden overflow-hidden rounded-[2rem] border border-accent/10 bg-[#f1f6ff] pt-24 lg:grid lg:grid-rows-[minmax(12rem,1fr)_auto]">
+      <div className="hidden overflow-hidden rounded-[2rem] border border-slate-200/80 bg-[#f1f6ff] pt-24 lg:grid lg:grid-rows-[minmax(12rem,1fr)_auto]">
         <div aria-hidden="true" className="relative overflow-hidden">
           <LoginWave />
         </div>

@@ -4,9 +4,10 @@ import { ChevronRight, Clock, Database, Display, Fingerprint, Pencil } from "@gr
 import Link from "next/link";
 import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import type { ReactNode } from "react";
-import { BrowserStatus } from "./browser-status";
-import { DeleteRecordButton } from "./delete-record-button";
-import { primary, secondary, type Profile } from "./models";
+import { BrowserStatus } from "../viewer/browser-status-badge";
+import { ProfileDeleteButton } from "./profile-delete-button";
+import { primary, secondary } from "../shared/ui/button-styles";
+import { type Profile } from "./profile-models";
 import { isProfileSection, profileHref, profilePageNumber, profileViewerHref } from "./profile-links";
 import { RowActions } from "./row-actions";
 
@@ -53,7 +54,7 @@ export function ProfileNavigation({ profile, canView, children }: { profile: Pro
               <Link className={secondary} href={profileHref(page, profile.id, "edit", section)} replace scroll={false}>
                 <Pencil className="size-4" aria-hidden="true" /> Edit profile
               </Link>
-              <DeleteRecordButton section="profiles" id={profile.id} name={profile.name} returnPage={page} disabled={active} />
+              <ProfileDeleteButton id={profile.id} name={profile.name} returnPage={page} disabled={active} />
             </div>
           </div>
           <section aria-labelledby="profile-browser-heading"
@@ -73,14 +74,14 @@ export function ProfileNavigation({ profile, canView, children }: { profile: Pro
                   <Display className="size-5" aria-hidden="true" /> Open browser
                 </Link>
               )}
-              <RowActions section="profiles" id={profile.id} name={profile.name} status={profile.browser_status} showMenu={false} prominent />
+              <RowActions id={profile.id} name={profile.name} status={profile.browser_status} showMenu={false} prominent />
             </div>
           </section>
         </header>
         <nav aria-label="Profile sections" className="flex gap-1 overflow-x-auto py-1">
           {profileSections.map(({ key, label, icon: Icon }) => (
             <Link key={key} href={profileHref(page, profile.id, undefined, key)} aria-current={section === key ? "page" : undefined} scroll={false}
-              className="flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 aria-[current=page]:bg-blue-50 aria-[current=page]:text-blue-800">
+              className="flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 motion-safe:transition-colors motion-safe:duration-200 hover:bg-white hover:text-slate-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 aria-[current=page]:bg-white aria-[current=page]:text-blue-800">
               <Icon className="size-4" aria-hidden="true" /> {label}
             </Link>
           ))}

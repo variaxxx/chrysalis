@@ -1,12 +1,12 @@
 import { Clock, Globe, PlugConnection, Tag } from "@gravity-ui/icons";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { readApi } from "../../../../features/workspace/api";
-import { ProfileDialog } from "../../../../features/workspace/profile-dialog";
-import { profileHref, profilePageNumber } from "../../../../features/workspace/profile-links";
-import { readProfileOptions } from "../../../../features/workspace/profile-options";
-import { findProfile } from "../../../../features/workspace/profile-record";
-import type { Proxy } from "../../../../features/workspace/models";
+import { readApi } from "../../../../features/shared/api/api";
+import { ProfileDialog } from "../../../../features/profiles/profile-dialog";
+import { profileHref, profilePageNumber } from "../../../../features/profiles/profile-links";
+import { readProfileOptions } from "../../../../features/profiles/profile-options";
+import { findProfile } from "../../../../features/profiles/profile-record";
+import type { Proxy } from "../../../../features/proxies/proxy-models";
 
 const iconTile = "grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600";
 

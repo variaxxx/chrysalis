@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from "@gravity-ui/icons";
 import Link from "next/link";
-import { BrowserStatus } from "./browser-status";
-import { secondary } from "./models";
+import { BrowserStatus } from "../viewer/browser-status-badge";
+import { secondary } from "../shared/ui/button-styles";
 import { profileHref } from "./profile-links";
 import { SessionDetailsDialog } from "./session-details-dialog";
 

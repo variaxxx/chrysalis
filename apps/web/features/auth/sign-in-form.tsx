@@ -81,7 +81,7 @@ export function SignInForm() {
             <Alert
               role="alert"
               status="danger"
-              className="-my-2"
+              className="-my-2 border border-slate-200/80"
               style={{ padding: "4px 8px", gap: 6 }}
             >
               <Alert.Indicator style={{ padding: "2px 0 0" }} />

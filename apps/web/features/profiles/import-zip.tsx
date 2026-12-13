@@ -4,8 +4,8 @@ import { ArrowUpFromLine, FileZipper, Xmark } from "@gravity-ui/icons";
 import { Button } from "@heroui/react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type DragEvent, type FormEvent } from "react";
-import { primary, secondary } from "./models";
-import { WorkspaceModal } from "./workspace-modal";
+import { primary, secondary } from "../shared/ui/button-styles";
+import { WorkspaceModal } from "../shared/ui/workspace-modal";
 
 type UploadState = "idle" | "uploading" | "processing";
 type ImportResult = { status: number; body: { id?: string; detail?: unknown } | null };
@@ -174,7 +174,7 @@ export function ImportZip() {
 
         <label className="text-sm font-medium">
           New name <span className="font-normal text-slate-600">(optional)</span>
-          <input className="mt-1 block h-11 w-full rounded-xl bg-slate-100 px-3 text-sm focus-visible:outline-2 focus-visible:outline-blue-600"
+          <input className="mt-1 block h-11 w-full rounded-xl border border-slate-200/80 bg-slate-100 px-3 text-sm focus-visible:outline-2 focus-visible:outline-blue-600"
             name="name" maxLength={64} disabled={pending} />
         </label>
         {pending && (

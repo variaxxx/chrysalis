@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { accessCookie } from "../auth/session";
+import { accessCookie } from "../../auth/session";
 
 /** Sends an authenticated request to a workspace endpoint. */
 export function sendApi(path: string, token: string | undefined, init?: RequestInit) {

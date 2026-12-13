@@ -19,7 +19,7 @@ const googleSans = Google_Sans({
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" data-theme="light" className={googleSans.variable}>
-      <body className={googleSans.className}>
+      <body className={`${googleSans.className} bg-white`}>
         <div className="mx-auto w-full max-w-7xl">{children}</div>
       </body>
     </html>

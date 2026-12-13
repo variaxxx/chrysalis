@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { readBrowserStatus } from "../../../../features/viewer/browser-status";
-import { ProfileNavigation } from "../../../../features/workspace/profile-navigation";
-import { findProfile } from "../../../../features/workspace/profile-record";
+import { ProfileNavigation } from "../../../../features/profiles/profile-navigation";
+import { findProfile } from "../../../../features/profiles/profile-record";
 
 /** Keeps the current profile frame in place while navigating its child routes. */
 export default async function ProfileLayout({ params, children }: {

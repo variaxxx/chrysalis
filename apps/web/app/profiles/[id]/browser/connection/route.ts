@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { accessCookie, refreshCookie, withSession, writeSession } from "../../../../../features/auth/session";
 import type { ViewerConnection } from "../../../../../features/viewer/connection";
-import { sendApi } from "../../../../../features/workspace/api";
+import { sendApi } from "../../../../../features/shared/api/api";
 
 type BrowserConnectionResponse = { status: string; stream_url: string | null; connection_url: string | null };
 
