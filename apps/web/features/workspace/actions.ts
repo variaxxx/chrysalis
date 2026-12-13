@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { accessCookie, refreshCookie, saveSession, withSession } from "../auth/session";
 import { sendApi } from "./api";
-import { profileHref, profilePageNumber } from "./profile-links";
+import { isProfileSection, profileHref, profilePageNumber, type ProfileSection } from "./profile-links";
 import type { ProxyCheck } from "./models";
 
 /** Runs a workspace mutation with one retry after an expired access token. */
@@ -31,6 +31,7 @@ export async function browserAction(id: string, operation: "start" | "stop") {
   const response = await mutate(`/profiles/${encodeURIComponent(id)}/browser/${operation}`, { method: "POST" });
   if (!response?.ok) return errorMessage(response);
   revalidatePath("/profiles");
+  revalidatePath(`/profiles/${encodeURIComponent(id)}`, "layout");
   const result = await response.json();
   return result.status === "failed" ? "The browser failed to start." : null;
 }
@@ -55,7 +56,7 @@ export async function checkProxy(id: string): Promise<ProxyCheck | string> {
 
 /** Creates or updates a record using the fields for its section. */
 export async function saveRecord(
-  section: "profiles" | "proxies", id: string | null, listPage: number | undefined, returnToList: boolean, _previous: string | null, form: FormData,
+  section: "profiles" | "proxies", id: string | null, listPage: number | undefined, returnToList: boolean, returnSection: ProfileSection, _previous: string | null, form: FormData,
 ) {
   if (section !== "profiles" && section !== "proxies") return "Invalid section.";
   const value = (key: string) => String(form.get(key) ?? "").trim();
@@ -83,7 +84,17 @@ export async function saveRecord(
   const record = await response.json();
   revalidatePath(`/${section}`);
   if (section === "profiles" && listPage !== undefined && Number.isSafeInteger(listPage) && listPage > 0) {
-    redirect(profileHref(listPage, id && returnToList ? undefined : record.id));
+    redirect(profileHref(listPage, id && returnToList ? undefined : record.id, undefined,
+      isProfileSection(returnSection) ? returnSection : "overview"));
   }
   redirect(`/${section}/${encodeURIComponent(record.id)}`);
+}
+
+/** Resets the saved fingerprint and refreshes the profile fingerprint page. */
+export async function resetProfileFingerprint(id: string) {
+  const path = `/profiles/${encodeURIComponent(id)}/fingerprint`;
+  const response = await mutate(path, { method: "DELETE" });
+  if (!response?.ok) return errorMessage(response);
+  revalidatePath(path);
+  return null;
 }

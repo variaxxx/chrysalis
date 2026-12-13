@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { ChoiceField, SearchChoiceField, TagsField } from "./form-fields";
+import type { ProfileSection } from "./profile-links";
 import type { ProfileOptions } from "./profile-options";
 import { saveRecord } from "./actions";
 import { primary, secondary, type Profile, type Proxy } from "./models";
@@ -13,11 +14,11 @@ const operatingSystems = [{ id: "windows", label: "Windows" }, { id: "macos", la
 const automatic = { id: "automatic", label: "Automatic" };
 
 /** Renders the create and edit fields for one workspace resource. */
-export function RecordForm({ section, profile, proxy, proxies = [], options, onCancel, listPage, returnToList = false }: {
-  section: "profiles" | "proxies"; profile?: Profile; proxy?: Proxy; proxies?: Proxy[]; options?: ProfileOptions; onCancel?: () => void; listPage?: number; returnToList?: boolean;
+export function RecordForm({ section, profile, proxy, proxies = [], options, onCancel, listPage, returnToList = false, returnSection = "overview" }: {
+  section: "profiles" | "proxies"; profile?: Profile; proxy?: Proxy; proxies?: Proxy[]; options?: ProfileOptions; onCancel?: () => void; listPage?: number; returnToList?: boolean; returnSection?: ProfileSection;
 }) {
   const record = profile ?? proxy;
-  const [error, submit, pending] = useActionState(saveRecord.bind(null, section, record?.id ?? null, listPage, returnToList), null);
+  const [error, submit, pending] = useActionState(saveRecord.bind(null, section, record?.id ?? null, listPage, returnToList, returnSection), null);
   const [protocol, setProtocol] = useState(proxy?.protocol ?? "http");
   const socks4 = protocol === "socks4" || protocol === "socks4a";
   const profileForm = section === "profiles";

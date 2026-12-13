@@ -3,18 +3,20 @@
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
 import type { Profile, Proxy } from "./models";
+import type { ProfileSection } from "./profile-links";
 import type { ProfileOptions } from "./profile-options";
 import { RecordForm } from "./record-form";
 import { WorkspaceModal } from "./workspace-modal";
 
 /** Opens the profile form above the page that launched it. */
-export function ProfileDialog({ profile, proxies, options, closeHref, listPage, returnToList }: {
+export function ProfileDialog({ profile, proxies, options, closeHref, listPage, returnToList, returnSection }: {
   profile?: Profile;
   proxies: Proxy[];
   options: ProfileOptions;
   closeHref: string;
   listPage: number;
   returnToList?: boolean;
+  returnSection?: ProfileSection;
 }) {
   const content = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -28,7 +30,7 @@ export function ProfileDialog({ profile, proxies, options, closeHref, listPage, 
   return (
     <WorkspaceModal title={profile ? "Edit profile" : "Create profile"} open onClose={close}>
       <div ref={content}>
-        <RecordForm section="profiles" profile={profile} proxies={proxies} options={options} onCancel={close} listPage={listPage} returnToList={returnToList} />
+        <RecordForm section="profiles" profile={profile} proxies={proxies} options={options} onCancel={close} listPage={listPage} returnToList={returnToList} returnSection={returnSection} />
       </div>
     </WorkspaceModal>
   );

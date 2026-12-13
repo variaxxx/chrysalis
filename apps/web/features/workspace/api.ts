@@ -16,11 +16,18 @@ export function sendApi(path: string, token: string | undefined, init?: RequestI
   });
 }
 
-/** Reads authenticated API data on the server. */
-export async function readApi<T>(path: string): Promise<T> {
+/** Reads API data and lets callers handle a missing record. */
+export async function findApi<T>(path: string): Promise<T | null> {
   const response = await sendApi(path, (await cookies()).get(accessCookie)?.value);
   if (response.status === 401) redirect("/login");
-  if (response.status === 404) notFound();
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error("Could not load browser manager data");
   return response.json();
+}
+
+/** Reads authenticated API data and renders the not-found page for missing records. */
+export async function readApi<T>(path: string): Promise<T> {
+  const value = await findApi<T>(path);
+  if (value === null) notFound();
+  return value;
 }
