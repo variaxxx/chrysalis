@@ -9,8 +9,8 @@ import { ProfileDeleteButton } from "./profile-delete-button";
 import { primary, secondary } from "../shared/ui/button-styles";
 
 /** Renders row commands and keeps errors next to the affected record. */
-export function RowActions({ id, name, status, editHref, showMenu = true, prominent = false, alignEnd = false }: {
-  id: string; name: string; status?: string; editHref?: string; showMenu?: boolean; prominent?: boolean; alignEnd?: boolean;
+export function RowActions({ id, name, status, editHref, showMenu = true, prominent = false, alignEnd = false, listPage, query }: {
+  id: string; name: string; status?: string; editHref?: string; showMenu?: boolean; prominent?: boolean; alignEnd?: boolean; listPage?: number; query?: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -58,7 +58,7 @@ export function RowActions({ id, name, status, editHref, showMenu = true, promin
               <Link href={editHref ?? `/profiles/${id}?edit=1`} replace={Boolean(editHref)} scroll={!editHref} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")} className="flex items-center gap-2 rounded-md p-2 hover:bg-slate-100">
                 <Pencil className="size-4" aria-hidden="true" /> Edit
               </Link>
-              <ProfileDeleteButton id={id} name={name} disabled={pending || busy} inMenu />
+              <ProfileDeleteButton id={id} name={name} returnPage={listPage} query={query} disabled={pending || busy} inMenu />
             </div>
           </details>
         )}

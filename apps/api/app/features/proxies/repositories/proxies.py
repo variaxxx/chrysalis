@@ -1,12 +1,13 @@
+from typing import Literal
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..errors import InvalidProxyConfiguration, ProxyConflict, ProxyNotFound
-from ..model import ProxyConfig
+from ..model import ProxyConfig, ProxyProtocol
 from .models import ProxyRecord
 
 
@@ -17,11 +18,47 @@ class ProxyRepository:
         """Use a separate transaction for each change."""
         self._sessions = sessions
 
-    def list_proxies(self) -> list[ProxyRecord]:
+    def list_proxies(
+        self,
+        *,
+        q: str | None = None,
+        protocol: ProxyProtocol | None = None,
+        sort: Literal["name", "protocol", "address"] = "name",
+        order: Literal["asc", "desc"] = "asc",
+    ) -> list[ProxyRecord]:
         """List configured proxies by name."""
+        statement = select(ProxyRecord)
+        if term := (q or "").strip():
+            address = case(
+                (
+                    ProxyRecord.host.contains(":"),
+                    func.concat("[", ProxyRecord.host, "]:", ProxyRecord.port),
+                ),
+                else_=func.concat(ProxyRecord.host, ":", ProxyRecord.port),
+            )
+            statement = statement.where(
+                or_(
+                    ProxyRecord.name.collate("default").icontains(
+                        term, autoescape=True
+                    ),
+                    ProxyRecord.protocol.icontains(term, autoescape=True),
+                    address.icontains(term, autoescape=True),
+                )
+            )
+        if protocol is not None:
+            statement = statement.where(ProxyRecord.protocol == protocol)
+        columns = {
+            "name": (ProxyRecord.name,),
+            "protocol": (ProxyRecord.protocol,),
+            "address": (ProxyRecord.host, ProxyRecord.port),
+        }[sort]
+        ordering = [
+            column.desc() if order == "desc" else column.asc()
+            for column in columns
+        ]
         with self._sessions() as session:
             return list(
-                session.scalars(select(ProxyRecord).order_by(ProxyRecord.name))
+                session.scalars(statement.order_by(*ordering, ProxyRecord.id))
             )
 
     def get(self, proxy_id: UUID) -> ProxyRecord:

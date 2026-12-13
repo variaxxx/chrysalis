@@ -1,5 +1,5 @@
 from tempfile import SpooledTemporaryFile
-from typing import Annotated, cast
+from typing import Annotated, Literal, cast
 from urllib.parse import quote
 from uuid import UUID
 
@@ -52,9 +52,26 @@ def list_profiles(
     profiles: FromDishka[ProfileService],
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+    q: Annotated[
+        str | None, Query(max_length=256, pattern=r"^[^\x00]*$")
+    ] = None,
+    os_type: Literal["windows", "macos", "linux"] | None = None,
+    tag: Annotated[
+        str | None, Query(max_length=64, pattern=r"^[^\x00]*$")
+    ] = None,
+    sort: Literal["created_at", "name", "last_launched_at"] = "created_at",
+    order: Literal["asc", "desc"] = "asc",
 ) -> ProfilePage:
-    """Return one page of browser profiles in creation order."""
-    items, total = profiles.list_profiles(limit=limit, offset=offset)
+    """Return one filtered and sorted page of browser profiles."""
+    items, total = profiles.list_profiles(
+        limit=limit,
+        offset=offset,
+        q=q,
+        os_type=os_type,
+        tag=tag,
+        sort=sort,
+        order=order,
+    )
     return ProfilePage(
         items=[describe(profile) for profile in items],
         total=total,

@@ -10,13 +10,14 @@ import { RecordForm } from "./record-form";
 import { WorkspaceModal } from "../shared/ui/workspace-modal";
 
 /** Opens the profile form above the page that launched it. */
-export function ProfileDialog({ profile, proxies, options, closeHref, listPage, returnToList, returnSection }: {
+export function ProfileDialog({ profile, proxies, options, closeHref, listPage, returnToList, returnSection, listQuery }: {
   profile?: Profile;
   proxies: Proxy[];
   options: ProfileOptions;
   closeHref: string;
   listPage: number;
   returnToList?: boolean;
+  listQuery?: string;
   returnSection?: ProfileSection;
 }) {
   const content = useRef<HTMLDivElement>(null);
@@ -31,7 +32,7 @@ export function ProfileDialog({ profile, proxies, options, closeHref, listPage, 
   return (
     <WorkspaceModal title={profile ? "Edit profile" : "Create profile"} open onClose={close}>
       <div ref={content}>
-        <RecordForm profile={profile} proxies={proxies} options={options} onCancel={close} listPage={listPage} returnToList={returnToList} returnSection={returnSection} />
+        <RecordForm profile={profile} proxies={proxies} options={options} onCancel={close} listPage={listPage} returnToList={returnToList} returnSection={returnSection} listQuery={listQuery} />
       </div>
     </WorkspaceModal>
   );

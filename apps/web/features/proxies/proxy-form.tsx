@@ -33,7 +33,7 @@ function ProxyInput({ label, error, hint, name, ...props }: InputHTMLAttributes<
 }
 
 /** Edits connection settings and keeps entered values when saving fails. */
-export function ProxyForm({ proxy, closeHref }: { proxy?: Proxy; closeHref: string }) {
+export function ProxyForm({ proxy, closeHref, listHref }: { proxy?: Proxy; closeHref: string; listHref?: string }) {
   const router = useRouter();
   const { clear } = useProxyChecks();
   const [protocol, setProtocol] = useState(proxy?.protocol ?? "http");
@@ -42,7 +42,7 @@ export function ProxyForm({ proxy, closeHref }: { proxy?: Proxy; closeHref: stri
     const result = await saveProxy(proxy ?? null, form);
     if ("errors" in result) return result.errors;
     if (result.changed) clear(result.id);
-    router.replace(`/proxies/${encodeURIComponent(result.id)}`);
+    router.replace(proxy && listHref ? listHref : `/proxies/${encodeURIComponent(result.id)}`);
     return {};
   }, {});
   const socks4 = isSocks4(protocol);

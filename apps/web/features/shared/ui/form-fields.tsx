@@ -16,9 +16,10 @@ type ChoiceProps = {
 };
 
 /** Renders a HeroUI selector for a short list of choices. */
-export function ChoiceField({ label, name, options, value, onChange, error }: ChoiceProps & {
+export function ChoiceField({ label, name, options, value, onChange, error, triggerClassName = fieldSurface }: ChoiceProps & {
   onChange?: (key: string) => void;
   error?: string;
+  triggerClassName?: string;
 }) {
   return (
     <Select fullWidth name={name} isInvalid={Boolean(error)}
@@ -26,7 +27,7 @@ export function ChoiceField({ label, name, options, value, onChange, error }: Ch
       selectedKey={onChange ? value : undefined}
       onSelectionChange={onChange ? (key) => { if (typeof key === "string") onChange(key); } : undefined}>
       <Label className="text-sm font-medium">{label}</Label>
-      <Select.Trigger className={`${fieldSurface} items-center`}>
+      <Select.Trigger className={`${triggerClassName} items-center`}>
         <Select.Value />
         <Select.Indicator />
       </Select.Trigger>

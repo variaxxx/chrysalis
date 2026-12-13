@@ -1,11 +1,12 @@
+from typing import Annotated, Literal
 from uuid import UUID
 
 from dishka.integrations.fastapi import DishkaSyncRoute, FromDishka
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 
 from ....shared.schemas import ErrorResponse
 from ..helpers.check import ProxyCheck
-from ..model import ProxyConfig
+from ..model import ProxyConfig, ProxyProtocol
 from ..services.proxies import ProxyService
 from .schemas import CreateProxy, ProxyResponse, UpdateProxy
 
@@ -15,10 +16,21 @@ router = APIRouter(
 
 
 @router.get("")
-def list_proxies(proxies: FromDishka[ProxyService]) -> list[ProxyResponse]:
+def list_proxies(
+    proxies: FromDishka[ProxyService],
+    q: Annotated[
+        str | None, Query(max_length=256, pattern=r"^[^\x00]*$")
+    ] = None,
+    protocol: ProxyProtocol | None = None,
+    sort: Literal["name", "protocol", "address"] = "name",
+    order: Literal["asc", "desc"] = "asc",
+) -> list[ProxyResponse]:
     """List saved proxy profiles."""
     return [
-        ProxyResponse.from_record(proxy) for proxy in proxies.list_proxies()
+        ProxyResponse.from_record(proxy)
+        for proxy in proxies.list_proxies(
+            q=q, protocol=protocol, sort=sort, order=order
+        )
     ]
 
 

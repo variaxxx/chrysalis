@@ -1,22 +1,23 @@
 "use server";
 
+import { withListQuery } from "../shared/list-query";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { errorMessage, mutate } from "../shared/api/mutations";
 import { isProfileSection, profileHref, profilePageNumber, type ProfileSection } from "./profile-links";
 
 /** Deletes a profile and restores the source page when needed. */
-export async function deleteProfile(id: string, returnPage?: number) {
+export async function deleteProfile(id: string, returnPage?: number, query?: string) {
   const response = await mutate(`/profiles/${encodeURIComponent(id)}`, { method: "DELETE" });
   if (!response?.ok) return { message: await errorMessage(response) };
   revalidatePath("/profiles");
-  if (returnPage !== undefined) redirect(profileHref(profilePageNumber(String(returnPage))));
+  if (returnPage !== undefined) redirect(withListQuery(profileHref(profilePageNumber(String(returnPage))), new URLSearchParams(query)));
   return null;
 }
 
 /** Creates or updates a browser profile and restores the caller's page. */
 export async function saveProfile(
-  id: string | null, listPage: number | undefined, returnToList: boolean, returnSection: ProfileSection, _previous: string | null, form: FormData,
+  id: string | null, listPage: number | undefined, returnToList: boolean, returnSection: ProfileSection, query: string | undefined, _previous: string | null, form: FormData,
 ) {
   const value = (key: string) => String(form.get(key) ?? "").trim();
   const fields = {
@@ -32,8 +33,8 @@ export async function saveProfile(
   const record = await response.json();
   revalidatePath("/profiles");
   if (listPage !== undefined && Number.isSafeInteger(listPage) && listPage > 0) {
-    redirect(profileHref(listPage, id && returnToList ? undefined : record.id, undefined,
-      isProfileSection(returnSection) ? returnSection : "overview"));
+    redirect(withListQuery(profileHref(listPage, id && returnToList ? undefined : record.id, undefined,
+      isProfileSection(returnSection) ? returnSection : "overview"), new URLSearchParams(id && returnToList ? query : undefined)));
   }
   redirect(`/profiles/${encodeURIComponent(record.id)}`);
 }

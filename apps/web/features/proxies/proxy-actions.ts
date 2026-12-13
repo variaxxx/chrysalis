@@ -1,5 +1,6 @@
 "use server";
 
+import { withListQuery } from "../shared/list-query";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { errorMessage, mutate } from "../shared/api/mutations";
@@ -7,7 +8,7 @@ import type { Proxy, ProxyCheck } from "./proxy-models";
 import { isSocks4, type ProxyFormErrors, type ProxyFormField } from "./proxy-fields";
 
 /** Deletes a proxy or explains where to remove existing assignments. */
-export async function deleteProxy(id: string) {
+export async function deleteProxy(id: string, query?: string) {
   const path = `/proxies/${encodeURIComponent(id)}`;
   const response = await mutate(path, { method: "DELETE" });
   if (response?.status === 409) {
@@ -20,7 +21,7 @@ export async function deleteProxy(id: string) {
   revalidatePath("/proxies");
   revalidatePath(path);
   revalidatePath("/profiles");
-  redirect("/proxies");
+  redirect(withListQuery("/proxies", new URLSearchParams(query)));
 }
 
 /** Checks one saved proxy without storing the result on the server. */

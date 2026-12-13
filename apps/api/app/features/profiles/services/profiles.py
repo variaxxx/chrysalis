@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from shutil import rmtree
 from tempfile import TemporaryDirectory
-from typing import BinaryIO
+from typing import BinaryIO, Literal
 from uuid import UUID
 
 from ....core.config import BrowserSettings
@@ -37,10 +37,26 @@ class ProfileService:
         self._settings = settings
 
     def list_profiles(
-        self, *, limit: int, offset: int
+        self,
+        *,
+        limit: int,
+        offset: int,
+        q: str | None = None,
+        os_type: Literal["windows", "macos", "linux"] | None = None,
+        tag: str | None = None,
+        sort: Literal["created_at", "name", "last_launched_at"] = "created_at",
+        order: Literal["asc", "desc"] = "asc",
     ) -> tuple[list[Profile], int]:
         """List a page of profiles and the total size of the registry."""
-        return self._repository.list_profiles(limit=limit, offset=offset)
+        return self._repository.list_profiles(
+            limit=limit,
+            offset=offset,
+            q=q,
+            os_type=os_type,
+            tag=tag,
+            sort=sort,
+            order=order,
+        )
 
     def get(self, profile_id: UUID) -> Profile:
         """Get a profile by ID or report that it is missing."""

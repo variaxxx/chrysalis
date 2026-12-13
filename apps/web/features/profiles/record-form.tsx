@@ -14,10 +14,10 @@ const operatingSystems = [{ id: "windows", label: "Windows" }, { id: "macos", la
 const automatic = { id: "automatic", label: "Automatic" };
 
 /** Renders the create and edit fields in the profile dialog. */
-export function RecordForm({ profile, proxies, options, onCancel, listPage, returnToList = false, returnSection = "overview" }: {
-  profile?: Profile; proxies: Proxy[]; options: ProfileOptions; onCancel: () => void; listPage?: number; returnToList?: boolean; returnSection?: ProfileSection;
+export function RecordForm({ profile, proxies, options, onCancel, listPage, returnToList = false, returnSection = "overview", listQuery }: {
+  profile?: Profile; proxies: Proxy[]; options: ProfileOptions; onCancel: () => void; listPage?: number; returnToList?: boolean; returnSection?: ProfileSection; listQuery?: string;
 }) {
-  const [error, submit, pending] = useActionState(saveProfile.bind(null, profile?.id ?? null, listPage, returnToList, returnSection), null);
+  const [error, submit, pending] = useActionState(saveProfile.bind(null, profile?.id ?? null, listPage, returnToList, returnSection, listQuery), null);
 
   return (
     <form

@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
+from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -22,21 +23,54 @@ class ProfileRepository:
         self._sessions = sessions
 
     def list_profiles(
-        self, *, limit: int, offset: int
+        self,
+        *,
+        limit: int,
+        offset: int,
+        q: str | None = None,
+        os_type: Literal["windows", "macos", "linux"] | None = None,
+        tag: str | None = None,
+        sort: Literal["created_at", "name", "last_launched_at"] = "created_at",
+        order: Literal["asc", "desc"] = "asc",
     ) -> tuple[list[Profile], int]:
         """Return an ordered page and total from the same database snapshot."""
         with self._sessions() as session:
             session.connection(
                 execution_options={"isolation_level": "REPEATABLE READ"}
             )
-            visible = ProfileRecord.deleted_at.is_(None)
+            filters = [ProfileRecord.deleted_at.is_(None)]
+            if term := (q or "").strip():
+                filters.append(
+                    or_(
+                        ProfileRecord.name.collate("default").icontains(
+                            term, autoescape=True
+                        ),
+                        ProfileRecord.tags.any(
+                            TagRecord.name.collate("default").icontains(
+                                term, autoescape=True
+                            )
+                        ),
+                    )
+                )
+            if os_type is not None:
+                filters.append(ProfileRecord.os_type == os_type)
+            if tag is not None:
+                filters.append(ProfileRecord.tags.any(TagRecord.name == tag))
+            column = {
+                "created_at": ProfileRecord.created_at,
+                "name": ProfileRecord.name,
+                "last_launched_at": ProfileRecord.last_launched_at,
+            }[sort]
+            ordering = column.desc() if order == "desc" else column.asc()
+            if sort == "last_launched_at":
+                ordering = ordering.nulls_last()
             total = session.execute(
-                select(func.count()).select_from(ProfileRecord).where(visible)
+                select(func.count()).select_from(ProfileRecord).where(*filters)
             ).scalar_one()
             records = session.scalars(
                 select(ProfileRecord)
-                .where(visible)
-                .order_by(ProfileRecord.created_at, ProfileRecord.id)
+                .where(*filters)
+                .order_by(ordering, ProfileRecord.id)
                 .offset(offset)
                 .limit(limit)
             )

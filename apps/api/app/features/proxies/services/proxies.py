@@ -1,9 +1,10 @@
+from typing import Literal
 from uuid import UUID
 
 from starlette.concurrency import run_in_threadpool
 
 from ..helpers.check import ProxyCheck, check_proxy
-from ..model import ProxyConfig
+from ..model import ProxyConfig, ProxyProtocol
 from ..repositories.models import ProxyRecord
 from ..repositories.proxies import ProxyRepository
 
@@ -15,9 +16,18 @@ class ProxyService:
         """Use the application proxy repository."""
         self._repository = repository
 
-    def list_proxies(self) -> list[ProxyRecord]:
+    def list_proxies(
+        self,
+        *,
+        q: str | None = None,
+        protocol: ProxyProtocol | None = None,
+        sort: Literal["name", "protocol", "address"] = "name",
+        order: Literal["asc", "desc"] = "asc",
+    ) -> list[ProxyRecord]:
         """List configured proxies."""
-        return self._repository.list_proxies()
+        return self._repository.list_proxies(
+            q=q, protocol=protocol, sort=sort, order=order
+        )
 
     def get(self, proxy_id: UUID) -> ProxyRecord:
         """Get a proxy by ID."""
