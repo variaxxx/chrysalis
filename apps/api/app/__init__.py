@@ -1,1 +1,1 @@
-"""Chrysalis API package."""
+"""chrysalis API package."""

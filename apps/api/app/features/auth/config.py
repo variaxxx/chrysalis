@@ -19,7 +19,11 @@ class AuthSettings(BaseSettings):
     auth_password_hash: SecretStr
     auth_jwt_secret: SecretStr
     cors_origins: tuple[str, ...] = ("http://localhost:3000",)
-    ws_origins: tuple[str, ...] = ("http://127.0.0.1:8080",)
+    ws_origins: tuple[str, ...] = (
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:8080",
+    )
 
     @field_validator("cors_origins", "ws_origins")
     @classmethod

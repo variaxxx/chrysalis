@@ -20,7 +20,7 @@ export default async function LoginPage({
   return (
     <main className="relative grid min-h-dvh grid-rows-[auto_1fr] bg-surface lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:grid-rows-1 lg:gap-4 lg:p-4">
       <header className="z-10 px-6 pt-7 sm:px-10 lg:absolute lg:left-4 lg:top-4 lg:px-10 lg:pt-10">
-        <Link href="/" className="inline-flex items-center gap-3 text-lg font-semibold tracking-tight" aria-label="chrysalis home">
+        <Link href="/" className="inline-flex items-center gap-3 text-lg font-semibold" aria-label="chrysalis home">
           <Image src="/logo.svg" alt="" width={32} height={22} />
           chrysalis
         </Link>
@@ -30,7 +30,7 @@ export default async function LoginPage({
         <div aria-hidden="true" className="relative overflow-hidden">
           <LoginWave />
         </div>
-        <p className="max-w-[13ch] px-10 pt-2 pb-10 text-5xl leading-[1.05] font-semibold tracking-tight text-accent xl:text-6xl">
+        <p className="max-w-[13ch] px-10 pt-2 pb-10 text-5xl leading-[1.05] font-semibold text-accent xl:text-6xl">
           Browser profile manager
         </p>
       </div>

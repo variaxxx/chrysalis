@@ -13,6 +13,8 @@ from shutil import rmtree
 
 WIDTH = 1280
 HEIGHT = 720
+# Leave room for window borders and pixel rounding at higher scales.
+WINDOW_MARGIN = 8
 FRAME_RATE = 30
 START_TIMEOUT = 5
 
@@ -80,7 +82,14 @@ class XvncDisplay:
         (self.directory / "x-socket").write_text(identity)
         display = f":{number}"
         await asyncio.to_thread(_add_cookie, authority, display, cookie)
-        env = {**os.environ, "DISPLAY": display, "XAUTHORITY": str(authority)}
+        env = {
+            **os.environ,
+            "DISPLAY": display,
+            "XAUTHORITY": str(authority),
+            "GDK_BACKEND": "x11",
+            "MOZ_ENABLE_WAYLAND": "0",
+        }
+        env.pop("WAYLAND_DISPLAY", None)
         await asyncio.to_thread(
             subprocess.run,
             ["xdpyinfo"],

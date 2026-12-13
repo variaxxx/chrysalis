@@ -6,8 +6,8 @@ import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import type { ReactNode } from "react";
 import { BrowserStatus } from "./browser-status";
 import { DeleteRecordButton } from "./delete-record-button";
-import { secondary, type Profile } from "./models";
-import { isProfileSection, profileHref, profilePageNumber } from "./profile-links";
+import { primary, secondary, type Profile } from "./models";
+import { isProfileSection, profileHref, profilePageNumber, profileViewerHref } from "./profile-links";
 import { RowActions } from "./row-actions";
 
 const profileSections = [
@@ -32,7 +32,7 @@ export function ProfileBreadcrumb({ page, name }: { page: number; name: string }
 }
 
 /** Keeps the profile header, browser controls and tabs mounted across sections. */
-export function ProfileNavigation({ profile, children }: { profile: Profile; children: ReactNode }) {
+export function ProfileNavigation({ profile, canView, children }: { profile: Profile; canView: boolean; children: ReactNode }) {
   const segment = useSelectedLayoutSegment();
   const section = isProfileSection(segment) ? segment : "overview";
   const page = profilePageNumber(useSearchParams().get("page") ?? undefined);
@@ -46,7 +46,7 @@ export function ProfileNavigation({ profile, children }: { profile: Profile; chi
         <header className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col items-start justify-between gap-6 rounded-2xl bg-white p-5 sm:p-6">
             <div className="min-w-0">
-              <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{profile.name}</h1>
+              <h1 className="break-words text-2xl font-semibold sm:text-3xl">{profile.name}</h1>
               <p className="mt-1 text-sm text-slate-600">{os} <span aria-hidden="true">·</span> <span className="capitalize">{profile.engine}</span></p>
             </div>
             <div className="flex flex-wrap items-start gap-2">
@@ -67,7 +67,12 @@ export function ProfileNavigation({ profile, children }: { profile: Profile; chi
                 <>Last launch: <time dateTime={profile.last_launched_at}>{dates.format(new Date(profile.last_launched_at))} UTC</time></>
               ) : "Never launched"}
             </p>
-            <div className="mt-auto">
+            <div className="mt-auto space-y-2">
+              {canView && (
+                <Link href={profileViewerHref(page, profile.id, section)} className={`${primary} h-12 w-full text-base!`}>
+                  <Display className="size-5" aria-hidden="true" /> Open browser
+                </Link>
+              )}
               <RowActions section="profiles" id={profile.id} name={profile.name} status={profile.browser_status} showMenu={false} prominent />
             </div>
           </section>

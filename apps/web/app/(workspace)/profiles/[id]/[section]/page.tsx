@@ -51,7 +51,7 @@ export default async function ProfileSectionPage({ params, searchParams }: {
   return (
     <section aria-labelledby="profile-section-title" className={profile ? "space-y-4" : "mx-auto max-w-6xl space-y-4"}>
       {!profile && <ProfileBreadcrumb page={page} name={name} />}
-      <h2 id="profile-section-title" className="text-xl font-semibold tracking-tight">{titles[section]}</h2>
+      <h2 id="profile-section-title" className="text-xl font-semibold">{titles[section]}</h2>
       {!profile && <p className="text-sm text-slate-600">This profile has been deleted.</p>}
 
       {sessions && <ProfileSessions data={sessions} page={sessionPage} pages={pages} listPage={page} id={id} />}

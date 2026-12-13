@@ -1,4 +1,4 @@
-# Chrysalis
+# chrysalis
 
 Веб-менеджер профилей браузера. Интерфейс на Next.js находится в `apps/web`, API на FastAPI — в `apps/api`.
 
@@ -71,6 +71,8 @@ npm run dev
 
 Интерфейс доступен по адресу `http://localhost:3000`, документация API — по адресу `http://127.0.0.1:8000/docs`. При другом адресе API скопируйте `apps/web/.env.example` в `apps/web/.env.local` и измените `CHRYSALIS_API_URL`.
 
+Галерея компонентов HeroUI доступна по адресу `http://localhost:3000/demo` и работает без запуска API.
+
 ## Авторизация API
 
 Вызовите `POST /api/auth/login` с JSON-полями `username` и `password`.
@@ -112,7 +114,9 @@ refresh-токен сразу перестаёт действовать. Сес�
 
 При запуске в режиме `xvnc` каждый профиль получает собственный дисплей с разрешением 1280×720. В состоянии `running` ответ `GET /api/profiles/{profile_id}/browser` содержит путь WebSocket в `stream_url`. Для подключения используйте `connection_url`. Viewer убирает фрагмент из URL и передаёт билет в WebSocket subprotocol как `chrysalis.<билет>` вместе с `binary`. Билет даёт 60 секунд на подключение. Если он истёк, снова запросите статус браузера и вставьте свежую ссылку. Открытый поток закрывается при истечении access-токена, на основе которого выдан билет, или после завершения сессии входа.
 
-Для ручной проверки поднимите отдельный статический viewer из корня проекта.
+В веб-интерфейсе запустите профиль и нажмите **Open browser**. Viewer открывается по адресу `/profiles/{id}/browser` и получает билет автоматически. Для другого адреса веб-интерфейса добавьте его точный origin в `CHRYSALIS_WS_ORIGINS` и перезапустите API.
+
+Для ручной проверки можно поднять отдельный статический viewer из корня проекта.
 
 ```sh
 viewer_dir=$(mktemp -d)
@@ -145,7 +149,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$viewer_dir"
 | `CHRYSALIS_XVNC_MAX_SESSIONS` | `2` | Максимум активных сессий TigerVNC. |
 | `CHRYSALIS_RESTORE_TABS` | `true` | Сохраняет и восстанавливает открытые вкладки профиля. |
 | `CHRYSALIS_CORS_ORIGINS` | `["http://localhost:3000"]` | Глобальный список HTTP CORS origins в формате JSON-массива. |
-| `CHRYSALIS_WS_ORIGINS` | `["http://127.0.0.1:8080"]` | JSON-массив дополнительных разрешённых origins для WebSocket. Origin самого API разрешён, адрес WebSocket остаётся loopback. |
+| `CHRYSALIS_WS_ORIGINS` | `["http://localhost:3000","http://127.0.0.1:3000","http://127.0.0.1:8080"]` | JSON-массив дополнительных разрешённых origins для WebSocket. Origin самого API разрешён, адрес WebSocket остаётся loopback. |
 
 В обоих списках указывайте точные origins, включая порт, если он нестандартный.
 Используйте `[]`, чтобы убрать дополнительные origins.

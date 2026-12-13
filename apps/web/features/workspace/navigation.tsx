@@ -47,7 +47,7 @@ export function MobileWorkspaceNavigation({ signOut }: { signOut: ReactNode }) {
           className="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-800 hover:bg-slate-200/75">
           <Bars className="size-5" aria-hidden="true" />
         </Drawer.Trigger>
-        <span className="text-xl font-semibold tracking-tight">chrysalis</span>
+        <span className="text-xl font-semibold">chrysalis</span>
         <Drawer.Backdrop>
           <Drawer.Content placement="left">
             <Drawer.Dialog className="overflow-y-auto bg-white p-5 text-slate-900">

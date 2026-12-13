@@ -8,6 +8,7 @@ import threading
 from shutil import rmtree
 
 from camoufox.async_api import AsyncCamoufox
+from camoufox.fingerprints import Screen
 from camoufox.virtdisplay import VirtualDisplay
 from playwright.async_api import Error as PlaywrightError
 
@@ -24,7 +25,7 @@ from .protocol import (
     WorkerLaunchRequest,
 )
 from .proxy_bridge import ProxyBridge
-from .xvnc import DisplayUnavailable, XvncDisplay
+from .xvnc import HEIGHT, WIDTH, WINDOW_MARGIN, DisplayUnavailable, XvncDisplay
 
 _shutdown = asyncio.Event()
 
@@ -227,10 +228,15 @@ async def run_browser(
                 asyncio.TimeoutError,
             ) as e:
                 raise DisplayUnavailable("Could not start TigerVNC") from e
+            # Treat TigerVNC as a bounded X11 monitor so Camoufox fits its
+            # window even when a stored fingerprint describes a larger screen.
             launch_config.update(
                 headless=False,
                 env=env,
-                virtual_display=env["DISPLAY"],
+                screen=Screen(
+                    max_width=WIDTH - WINDOW_MARGIN,
+                    max_height=HEIGHT - WINDOW_MARGIN,
+                ),
                 no_viewport=True,
             )
         async with AsyncCamoufox(**launch_config) as context:

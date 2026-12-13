@@ -77,7 +77,7 @@ def create_app() -> FastAPI:
                     await purge_task
             await run_in_threadpool(container.close)
 
-    app = FastAPI(title="Chrysalis API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="chrysalis API", version="0.1.0", lifespan=lifespan)
     setup_dishka(container, app)
     register_profile_errors(app)
     register_browser_errors(app)

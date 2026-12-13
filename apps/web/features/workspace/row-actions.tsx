@@ -9,8 +9,8 @@ import { DeleteRecordButton } from "./delete-record-button";
 import { primary, secondary, type ProxyCheck } from "./models";
 
 /** Renders row commands and keeps errors next to the affected record. */
-export function RowActions({ section, id, name, status, editHref, showMenu = true, prominent = false }: {
-  section: "profiles" | "proxies"; id: string; name: string; status?: string; editHref?: string; showMenu?: boolean; prominent?: boolean;
+export function RowActions({ section, id, name, status, editHref, showMenu = true, prominent = false, alignEnd = false }: {
+  section: "profiles" | "proxies"; id: string; name: string; status?: string; editHref?: string; showMenu?: boolean; prominent?: boolean; alignEnd?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
@@ -24,9 +24,8 @@ export function RowActions({ section, id, name, status, editHref, showMenu = tru
   const label = section === "proxies" ? "Check"
     : status === "stopping" ? "Stopping"
     : active ? (prominent ? "Stop browser" : "Stop") : (prominent ? "Start browser" : "Start");
-  const buttonClass = prominent
-    ? `${busy ? secondary : primary} h-12 w-full gap-2.5 text-base!`
-    : secondary;
+  const actionStyle = section === "profiles" && !busy ? primary : secondary;
+  const buttonClass = prominent ? `${actionStyle} h-12 w-full gap-2.5 text-base!` : actionStyle;
 
   useEffect(() => {
     if (status !== "starting" && status !== "stopping") return;
@@ -54,7 +53,7 @@ export function RowActions({ section, id, name, status, editHref, showMenu = tru
 
   return (
     <div ref={container} className="space-y-2">
-      <div className="flex items-start gap-2">
+      <div className={`flex items-start gap-2${alignEnd ? " justify-end" : ""}`}>
         <button type="button" className={buttonClass} disabled={pending || status === "stopping"} onClick={run}>
           {section === "profiles" ? <Icon className={prominent ? "size-5" : "size-4"} aria-hidden="true" /> : <PlugConnection className="size-4" aria-hidden="true" />}
           {label}

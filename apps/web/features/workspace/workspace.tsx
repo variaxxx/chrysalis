@@ -23,7 +23,7 @@ export function Workspace({ children }: { children: ReactNode }) {
       <MobileWorkspaceNavigation signOut={<SignOutControl />} />
 
       <aside className="hidden bg-white md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:px-4 md:py-6 xl:px-5">
-        <Link href="/profiles" className="mb-6 flex min-h-11 items-center gap-3 px-3 text-xl font-semibold tracking-tight">
+        <Link href="/profiles" className="mb-6 flex min-h-11 items-center gap-3 px-3 text-xl font-semibold">
           <Image src="/logo.svg" alt="" width={28} height={20} />
           chrysalis
         </Link>

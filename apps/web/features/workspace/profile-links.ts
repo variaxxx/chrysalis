@@ -19,3 +19,12 @@ export function profileHref(page: number, id?: string, dialog?: string, section:
   const suffix = query.toString();
   return `/profiles${id ? `/${encodeURIComponent(id)}` : ""}${id && section !== "overview" ? `/${section}` : ""}${suffix ? `?${suffix}` : ""}`;
 }
+
+/** Opens the viewer while remembering the profile tab to return to. */
+export function profileViewerHref(page: number, id: string, section: ProfileSection) {
+  const query = new URLSearchParams();
+  if (page > 1) query.set("page", String(page));
+  if (section !== "overview") query.set("from", section);
+  const suffix = query.toString();
+  return `/profiles/${encodeURIComponent(id)}/browser${suffix ? `?${suffix}` : ""}`;
+}
