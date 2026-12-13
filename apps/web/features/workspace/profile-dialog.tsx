@@ -1,0 +1,35 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useRef } from "react";
+import type { Profile, Proxy } from "./models";
+import type { ProfileOptions } from "./profile-options";
+import { RecordForm } from "./record-form";
+import { WorkspaceModal } from "./workspace-modal";
+
+/** Opens the profile form above the page that launched it. */
+export function ProfileDialog({ profile, proxies, options, closeHref, listPage, returnToList }: {
+  profile?: Profile;
+  proxies: Proxy[];
+  options: ProfileOptions;
+  closeHref: string;
+  listPage: number;
+  returnToList?: boolean;
+}) {
+  const content = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+
+  /** Returns to the same section without interrupting an active save. */
+  function close() {
+    if (content.current?.querySelector('form[aria-busy="true"]')) return;
+    router.replace(closeHref, { scroll: false });
+  }
+
+  return (
+    <WorkspaceModal title={profile ? "Edit profile" : "Create profile"} open onClose={close}>
+      <div ref={content}>
+        <RecordForm section="profiles" profile={profile} proxies={proxies} options={options} onCancel={close} listPage={listPage} returnToList={returnToList} />
+      </div>
+    </WorkspaceModal>
+  );
+}
