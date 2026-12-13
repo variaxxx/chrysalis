@@ -53,7 +53,7 @@ export async function GET(request: NextRequest, { params }: Context) {
     const page = profilePageNumber(request.nextUrl.searchParams.get("page") ?? undefined);
     const destination = new URL(response?.status === 401 ? "/login" : profileHref(page, id, undefined, "data"), request.url);
     if (response?.status !== 401) {
-      destination.searchParams.set("transferError", response?.status === 409 ? "busy" : "download");
+      destination.searchParams.set("transferError", response?.status === 409 ? "busy" : response?.status === 507 ? "storage-full" : "download");
     }
     outgoing = NextResponse.redirect(destination, 303);
     outgoing.headers.set("Cache-Control", "no-store");

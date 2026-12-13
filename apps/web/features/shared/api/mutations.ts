@@ -5,10 +5,10 @@ import { isApiUnavailable, unavailableMessage } from "./failure";
 import { sendApi } from "./api";
 
 /** Runs a workspace mutation with one retry after an expired access token. */
-export async function mutate(path: string, init: RequestInit) {
+export async function mutate(path: string, init: RequestInit, timeoutMs?: number) {
   const jar = await cookies();
   const result = await withSession(jar.get(accessCookie)?.value, jar.get(refreshCookie)?.value,
-    (token) => sendApi(path, token, init).catch(() => null));
+    (token) => sendApi(path, token, init, timeoutMs).catch(() => null));
   if (result.tokens) await saveSession(result.tokens);
   if (result.response?.status === 401) redirect("/login");
   return result.response;

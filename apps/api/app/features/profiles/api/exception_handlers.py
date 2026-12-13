@@ -3,8 +3,10 @@ from fastapi.responses import JSONResponse
 
 from ...browser.helpers.cookies import CookieStoreError
 from ..errors import (
+    ArchiveStorageFull,
     InvalidProfileArchive,
     ProfileAlreadyExists,
+    ProfileCleanupError,
     ProfileInUse,
     ProfileNotFound,
 )
@@ -38,6 +40,20 @@ async def cookie_store_error(
     return JSONResponse({"detail": str(error)}, status_code=502)
 
 
+async def archive_storage_full(
+    _request: Request, error: ArchiveStorageFull
+) -> JSONResponse:
+    """Report that the archive needs more disk space."""
+    return JSONResponse({"detail": str(error)}, status_code=507)
+
+
+async def profile_cleanup_error(
+    _request: Request, error: ProfileCleanupError
+) -> JSONResponse:
+    """Return a retryable cleanup error without exposing storage paths."""
+    return JSONResponse({"detail": str(error)}, status_code=500)
+
+
 def register_profile_errors(app: FastAPI) -> None:
     """Register HTTP responses for profile errors."""
     app.add_exception_handler(ProfileNotFound, profile_not_found)
@@ -45,3 +61,5 @@ def register_profile_errors(app: FastAPI) -> None:
     app.add_exception_handler(ProfileInUse, profile_conflict)
     app.add_exception_handler(InvalidProfileArchive, invalid_archive)
     app.add_exception_handler(CookieStoreError, cookie_store_error)
+    app.add_exception_handler(ArchiveStorageFull, archive_storage_full)
+    app.add_exception_handler(ProfileCleanupError, profile_cleanup_error)

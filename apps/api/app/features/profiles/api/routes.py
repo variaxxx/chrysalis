@@ -124,7 +124,12 @@ async def import_profile(
         "application/octet-stream",
     }:
         raise HTTPException(415, "Send the ZIP archive as the request body")
-    with SpooledTemporaryFile(max_size=4 * 1024**2, mode="w+b") as archive:
+    with (
+        profiles.archive_storage() as archive_dir,
+        SpooledTemporaryFile(
+            max_size=4 * 1024**2, mode="w+b", dir=archive_dir
+        ) as archive,
+    ):
         size = 0
         async for chunk in request.stream():
             size += len(chunk)

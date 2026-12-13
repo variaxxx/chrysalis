@@ -60,6 +60,9 @@ class ProfileRecord(Base):
     last_launched_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
+    browser_data_purged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     proxy_id: Mapped[UUID | None] = mapped_column(
         ForeignKey(

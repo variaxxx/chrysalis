@@ -32,10 +32,12 @@ class ProfileArchive:
                 yield chunk
 
 
-def build_profile_archive(profile: Profile, directory: Path) -> ProfileArchive:
+def build_profile_archive(
+    profile: Profile, directory: Path, archive_dir: Path
+) -> ProfileArchive:
     """Package the selected profile metadata and its browser data."""
     # The response takes ownership of the stream after the ZIP is complete.
-    stream = TemporaryFile(mode="w+b")  # noqa: SIM115
+    stream = TemporaryFile(mode="w+b", dir=archive_dir)  # noqa: SIM115
     try:
         manifest = {
             "format_version": 1,

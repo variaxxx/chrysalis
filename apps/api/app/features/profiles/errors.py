@@ -12,3 +12,11 @@ class ProfileInUse(Exception):
 
 class InvalidProfileArchive(Exception):
     """A ZIP cannot be imported as a browser profile."""
+
+
+class ArchiveStorageFull(Exception):
+    """The archive operation ran out of disk space."""
+
+
+class ProfileCleanupError(Exception):
+    """The profile or its browser files could not be removed."""

@@ -8,7 +8,7 @@ import { isProfileSection, profileHref, profilePageNumber, type ProfileSection }
 
 /** Deletes a profile and restores the source page when needed. */
 export async function deleteProfile(id: string, returnPage?: number, query?: string) {
-  const response = await mutate(`/profiles/${encodeURIComponent(id)}`, { method: "DELETE" });
+  const response = await mutate(`/profiles/${encodeURIComponent(id)}`, { method: "DELETE" }, 120_000);
   if (!response?.ok) return { message: await errorMessage(response) };
   revalidatePath("/profiles");
   if (returnPage !== undefined) redirect(withListQuery(profileHref(profilePageNumber(String(returnPage))), new URLSearchParams(query)));

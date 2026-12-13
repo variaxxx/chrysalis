@@ -7,6 +7,6 @@ export function ProfileDeleteButton({ id, name, returnPage, query, disabled, inM
 }) {
   return (
     <DeleteRecordButton recordType="profile" name={name} onDelete={deleteProfile.bind(null, id, returnPage, query)}
-      description="Browser files and session history will be kept." disabled={disabled} inMenu={inMenu} />
+      description="Browser files, including cookies, will be permanently deleted. Session history will be kept." disabled={disabled} inMenu={inMenu} />
   );
 }

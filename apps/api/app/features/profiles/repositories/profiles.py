@@ -149,13 +149,43 @@ class ProfileRepository:
             _raise_profile_conflict(error)
             raise
 
+    def deletion_target(self, profile_id: UUID) -> tuple[str, bool] | None:
+        """Read the storage key and cleanup state, including archived rows."""
+        with self._sessions() as session:
+            record = session.get(ProfileRecord, profile_id)
+            if record is None:
+                return None
+            return record.storage_key, record.browser_data_purged_at is not None
+
+    def pending_purges(self) -> list[tuple[UUID, str]]:
+        """List archived profiles whose files still need cleanup."""
+        with self._sessions() as session:
+            rows = session.execute(
+                select(ProfileRecord.id, ProfileRecord.name)
+                .where(
+                    ProfileRecord.deleted_at.is_not(None),
+                    ProfileRecord.browser_data_purged_at.is_(None),
+                )
+                .order_by(ProfileRecord.deleted_at, ProfileRecord.id)
+            )
+            return [(row.id, row.name) for row in rows]
+
+    def mark_purged(self, profile_id: UUID) -> None:
+        """Record completed cleanup for an archived profile."""
+        with self._sessions.begin() as session:
+            record = session.get(
+                ProfileRecord, profile_id, with_for_update=True
+            )
+            if record is not None and record.deleted_at is not None:
+                record.browser_data_purged_at = datetime.now(timezone.utc)
+
     def delete(self, profile_id: UUID) -> bool:
         """Archive the profile so its session history remains accessible."""
         with self._sessions.begin() as session:
             record = session.get(
                 ProfileRecord, profile_id, with_for_update=True
             )
-            if record is None or record.deleted_at is not None:
+            if record is None:
                 return False
             active = session.scalar(
                 select(BrowserSessionRecord.id).where(
@@ -167,6 +197,8 @@ class ProfileRepository:
                 raise ProfileInUse(
                     "Stop the browser before deleting this profile"
                 )
+            if record.deleted_at is not None:
+                return True
             record.deleted_at = datetime.now(timezone.utc)
             record.proxy_id = None
             record.tags.clear()

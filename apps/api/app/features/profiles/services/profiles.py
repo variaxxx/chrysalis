@@ -1,10 +1,14 @@
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from errno import EDQUOT, ENOSPC
+from logging import getLogger
 from pathlib import Path
 from shutil import rmtree
 from tempfile import TemporaryDirectory
 from typing import BinaryIO, Literal
 from uuid import UUID
+
+from sqlalchemy.exc import SQLAlchemyError
 
 from ....core.config import BrowserSettings
 from ....shared.profile_locks import ProfileLocks
@@ -15,11 +19,19 @@ from ...browser.helpers.fingerprint import (
     summarize_fingerprint,
 )
 from ...browser.runtime.data_lock import BrowserDataLocked, lock_browser_data
-from ..errors import ProfileAlreadyExists, ProfileInUse, ProfileNotFound
+from ..errors import (
+    ArchiveStorageFull,
+    ProfileAlreadyExists,
+    ProfileCleanupError,
+    ProfileInUse,
+    ProfileNotFound,
+)
 from ..helpers.export import ProfileArchive, build_profile_archive
 from ..helpers.import_archive import unpack_profile_archive
-from ..model import Profile, ProfileChanges
+from ..model import Profile, ProfileChanges, validate_profile_name
 from ..repositories.profiles import ProfileRepository
+
+logger = getLogger(__name__)
 
 
 class ProfileService:
@@ -83,10 +95,72 @@ class ProfileService:
         return profile
 
     def delete(self, profile_id: UUID) -> None:
-        """Remove a profile after checking for an active browser."""
+        """Archive a stopped profile and remove its persistent browser data."""
         with self._profile_locks.for_profile(profile_id):
-            if not self._repository.delete(profile_id):
+            target = self._repository.deletion_target(profile_id)
+            if target is None:
                 raise ProfileNotFound("Profile not found")
+            storage_key, purged = target
+            if purged:
+                return
+            directory = self._settings.profile_directory(
+                validate_profile_name(storage_key)
+            )
+            if directory.is_symlink() or directory.parent.is_symlink():
+                raise ProfileCleanupError("Invalid browser data directory")
+            archived = False
+            try:
+                lock = (
+                    lock_browser_data(directory)
+                    if directory.exists()
+                    else nullcontext()
+                )
+                with lock:
+                    if not self._repository.delete(profile_id):
+                        raise ProfileNotFound("Profile not found")
+                    archived = True
+                    if directory.exists():
+                        rmtree(directory)
+                    self._repository.mark_purged(profile_id)
+            except BrowserDataLocked as error:
+                raise ProfileInUse("Browser data is still in use") from error
+            except (OSError, SQLAlchemyError) as error:
+                logger.exception("Could not clean up profile %s", profile_id)
+                if archived:
+                    raise ProfileCleanupError(
+                        "Profile removed from the list. Browser file cleanup "
+                        "is incomplete. Retry or run the maintenance command."
+                    ) from error
+                raise ProfileCleanupError(
+                    "Could not delete the profile. Try again."
+                ) from error
+
+    def pending_purges(self) -> list[tuple[UUID, str]]:
+        """List profiles eligible for the maintenance command."""
+        return self._repository.pending_purges()
+
+    @contextmanager
+    def archive_storage(self) -> Generator[Path, None, None]:
+        """Use private disk storage and translate disk capacity errors."""
+        directory = self._settings.state_dir / "archive-tmp"
+        try:
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if directory.is_symlink():
+                raise OSError("Archive storage must not be a symlink")
+            yield directory
+        except OSError as error:
+            if error.errno in {ENOSPC, EDQUOT}:
+                raise ArchiveStorageFull(
+                    "Not enough disk space for the profile archive."
+                ) from error
+            raise
+
+    def _build_archive(
+        self, profile: Profile, directory: Path
+    ) -> ProfileArchive:
+        """Build the download in the configured disk storage."""
+        with self.archive_storage() as archive_dir:
+            return build_profile_archive(profile, directory, archive_dir)
 
     def fingerprint(self, profile_id: UUID) -> FingerprintSummary | None:
         """Return the summary stored in the profile's browser directory."""
@@ -108,10 +182,10 @@ class ProfileService:
                 profile.storage_key or str(profile.id)
             )
             if directory.is_symlink() or not directory.exists():
-                return build_profile_archive(profile, directory)
+                return self._build_archive(profile, directory)
             try:
                 with lock_browser_data(directory):
-                    return build_profile_archive(profile, directory)
+                    return self._build_archive(profile, directory)
             except BrowserDataLocked as error:
                 raise ProfileInUse("Browser data is still in use") from error
 

@@ -4,7 +4,7 @@ import { accessCookie } from "../../auth/session";
 import { isApiUnavailable, unavailableMessage } from "./failure";
 
 /** Sends an authenticated request to a workspace endpoint. */
-export function sendApi(path: string, token: string | undefined, init?: RequestInit) {
+export function sendApi(path: string, token: string | undefined, init?: RequestInit, timeoutMs = 12000) {
   const base = process.env.CHRYSALIS_API_URL ?? "http://127.0.0.1:8000";
   const headers = new Headers(init?.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -13,7 +13,7 @@ export function sendApi(path: string, token: string | undefined, init?: RequestI
     headers,
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 }
 

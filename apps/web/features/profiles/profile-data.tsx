@@ -66,7 +66,7 @@ export function ProfileData({ id, page, disabled, transferError }: {
       {disabled && <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Stop the browser before transferring profile data.</p>}
       {transferError && (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
-          {transferError === "busy" ? "Profile data is still in use. Stop the browser and try again." : "Could not download the file. Try again."}
+          {transferError === "busy" ? "Profile data is still in use. Stop the browser and try again." : transferError === "storage-full" ? "Not enough disk space for the profile archive." : "Could not download the file. Try again."}
         </p>
       )}
       <div className="grid items-start gap-5 lg:grid-cols-2">
