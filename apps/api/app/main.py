@@ -84,6 +84,8 @@ def create_app() -> FastAPI:
     register_proxy_errors(app)
     settings = container.get(AuthSettings)
     app.state.ws_origins = settings.ws_origins
+    app.state.ws_internal_host = settings.ws_internal_host
+    app.state.ws_loopback_host = settings.ws_loopback_host
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),

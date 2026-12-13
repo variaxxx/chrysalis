@@ -1,4 +1,16 @@
 services:
+  web:
+    build: ./apps/web
+    init: true
+    environment:
+      HOSTNAME: ${CHRYSALIS_WEB_HOSTNAME}
+      CHRYSALIS_API_URL: ${CHRYSALIS_API_URL}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${CHRYSALIS_WEB_PORT}:3000"
+
   api:
     build: ./apps/api
     init: true
@@ -7,23 +19,25 @@ services:
       - /tmp:mode=1777
     stop_grace_period: 30s
     environment:
-      CHRYSALIS_DATABASE_URL: postgresql://chrysalis:chrysalis@postgres:5432/chrysalis
-      CHRYSALIS_STATE_DIR: /app/.chrysalis
-      CHRYSALIS_HEADLESS: ${CHRYSALIS_HEADLESS:-xvnc}
-      CHRYSALIS_XVNC_MAX_SESSIONS: ${CHRYSALIS_XVNC_MAX_SESSIONS:-2}
-      CHRYSALIS_RESTORE_TABS: ${CHRYSALIS_RESTORE_TABS:-true}
-      CHRYSALIS_AUTH_USERNAME: ${CHRYSALIS_AUTH_USERNAME:-admin}
-      CHRYSALIS_AUTH_PASSWORD_HASH: ${CHRYSALIS_AUTH_PASSWORD_HASH:-}
-      CHRYSALIS_AUTH_JWT_SECRET: ${CHRYSALIS_AUTH_JWT_SECRET:-}
-      CHRYSALIS_CORS_ORIGINS: '${CHRYSALIS_CORS_ORIGINS:-["http://localhost:3000"]}'
-      CHRYSALIS_WS_ORIGINS: '${CHRYSALIS_WS_ORIGINS:-["http://localhost:3000","http://127.0.0.1:3000","http://127.0.0.1:8080"]}'
+      CHRYSALIS_DATABASE_URL: ${CHRYSALIS_DATABASE_URL}
+      CHRYSALIS_STATE_DIR: ${CHRYSALIS_STATE_DIR}
+      CHRYSALIS_HEADLESS: ${CHRYSALIS_HEADLESS}
+      CHRYSALIS_XVNC_MAX_SESSIONS: ${CHRYSALIS_XVNC_MAX_SESSIONS}
+      CHRYSALIS_RESTORE_TABS: ${CHRYSALIS_RESTORE_TABS}
+      CHRYSALIS_AUTH_USERNAME: ${CHRYSALIS_AUTH_USERNAME}
+      CHRYSALIS_AUTH_PASSWORD_HASH: ${CHRYSALIS_AUTH_PASSWORD_HASH}
+      CHRYSALIS_AUTH_JWT_SECRET: ${CHRYSALIS_AUTH_JWT_SECRET}
+      CHRYSALIS_CORS_ORIGINS: ${CHRYSALIS_CORS_ORIGINS}
+      CHRYSALIS_WS_ORIGINS: ${CHRYSALIS_WS_ORIGINS}
+      CHRYSALIS_WS_INTERNAL_HOST: ${CHRYSALIS_WS_INTERNAL_HOST}
+      CHRYSALIS_WS_LOOPBACK_HOST: ${CHRYSALIS_WS_LOOPBACK_HOST}
     depends_on:
       postgres:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${CHRYSALIS_API_PORT}:8000"
     volumes:
-      - ${CHRYSALIS_STATE_MOUNT:-./apps/api/.chrysalis}:/app/.chrysalis
+      - ${CHRYSALIS_STATE_MOUNT}:${CHRYSALIS_STATE_DIR}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
       interval: 5s
@@ -33,11 +47,11 @@ services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_DB: chrysalis
-      POSTGRES_USER: chrysalis
-      POSTGRES_PASSWORD: chrysalis
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:

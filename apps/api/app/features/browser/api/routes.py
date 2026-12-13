@@ -15,7 +15,7 @@ from .schemas import (
     BrowserSessionResponse,
     BrowserStatusResponse,
 )
-from .stream import is_loopback_host
+from .stream import is_loopback_authority, is_loopback_host
 
 router = APIRouter(
     route_class=DishkaSyncRoute,
@@ -49,7 +49,18 @@ def _describe(
         if stream is not None:
             url = request.url_for("browser_stream", session_id=session.id)
             stream_url = url.path
-            if is_loopback_host(request):
+            hosts = request.headers.getlist("host")
+            internal_host = request.app.state.ws_internal_host
+            loopback_host = request.app.state.ws_loopback_host
+            if (
+                internal_host
+                and hosts == [internal_host]
+                and is_loopback_authority(loopback_host)
+            ):
+                url = url.replace(netloc=loopback_host)
+            elif not is_loopback_host(request):
+                url = None
+            if url is not None:
                 ticket = request.app.state.auth.stream_ticket(login, session.id)
                 connection_url = str(url.replace(fragment=ticket))
                 response.headers["Cache-Control"] = "no-store"

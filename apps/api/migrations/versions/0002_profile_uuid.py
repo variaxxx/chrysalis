@@ -80,7 +80,5 @@ def downgrade() -> None:
     op.drop_column("profiles", "created_at")
     op.drop_constraint("profiles_pkey", "profiles", type_="primary")
     op.drop_column("profiles", "id")
-    op.add_column(
-        "profiles", sa.Column("id", sa.BigInteger(), sa.Identity())
-    )
+    op.add_column("profiles", sa.Column("id", sa.BigInteger(), sa.Identity()))
     op.create_primary_key("profiles_pkey", "profiles", ["id"])

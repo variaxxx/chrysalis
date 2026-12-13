@@ -20,10 +20,10 @@ router = APIRouter(prefix="/browser/sessions", tags=["browser"])
 def is_loopback_host(connection: HTTPConnection) -> bool:
     """Accept only unambiguous loopback Host headers."""
     hosts = connection.headers.getlist("host")
-    return len(hosts) == 1 and _is_loopback_authority(hosts[0])
+    return len(hosts) == 1 and is_loopback_authority(hosts[0])
 
 
-def _is_loopback_authority(value: str) -> bool:
+def is_loopback_authority(value: str) -> bool:
     """Validate a loopback address with an optional port."""
     try:
         host = urlsplit(f"//{value}")
