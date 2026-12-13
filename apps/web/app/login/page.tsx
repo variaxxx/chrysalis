@@ -10,7 +10,13 @@ export const metadata: Metadata = {
 };
 
 /** Renders the chrysalis sign-in page. */
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ logout?: string }>;
+}) {
+  const { logout } = await searchParams;
+
   return (
     <main className="relative grid min-h-dvh grid-rows-[auto_1fr] bg-surface lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:grid-rows-1 lg:gap-4 lg:p-4">
       <header className="z-10 px-6 pt-7 sm:px-10 lg:absolute lg:left-4 lg:top-4 lg:px-10 lg:pt-10">
@@ -31,6 +37,9 @@ export default function LoginPage() {
 
       <div className="grid place-items-center px-6 pt-10 pb-24 sm:px-10 lg:py-12">
         <div className="w-full max-w-96">
+          {logout === "unconfirmed" && (
+            <p role="status" className="mb-5">You signed out here. The server could not confirm session revocation.</p>
+          )}
           <SignInForm />
         </div>
       </div>

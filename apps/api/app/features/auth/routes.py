@@ -90,6 +90,12 @@ def login(
     return pair
 
 
+@router.get("/session", status_code=204)
+def session(_login: Annotated[Login, Depends(require_access)]) -> Response:
+    """Confirm that the access token belongs to an active login."""
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
 @router.post("/refresh", response_model=TokenPair)
 def refresh(
     body: RefreshRequest,

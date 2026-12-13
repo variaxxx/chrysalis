@@ -1,10 +1,11 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { authRequest, readTokenPair, saveSession } from "./session";
 
-type SignInState = { status: "idle" | "success" } | { status: "error"; message: string };
+type SignInState = { status: "idle" } | { status: "error"; message: string };
 
-/** Exchanges credentials for a short-lived access cookie. */
+/** Exchanges credentials for an authenticated web session. */
 export async function signIn(_: SignInState, data: FormData): Promise<SignInState> {
   const username = data.get("username");
   const password = data.get("password");
@@ -19,20 +20,12 @@ export async function signIn(_: SignInState, data: FormData): Promise<SignInStat
     message: "Sign-in is unavailable. Try again later.",
   };
 
-  let response: Response;
-  try {
-    const apiUrl = process.env.CHRYSALIS_API_URL ?? "http://127.0.0.1:8000";
-    response = await fetch(new URL("/api/auth/login", apiUrl), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch {
-    return unavailable;
-  }
+  const response = await authRequest("login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!response) return unavailable;
 
   if (response.status === 401) {
     return { status: "error", message: "Incorrect username or password." };
@@ -42,19 +35,9 @@ export async function signIn(_: SignInState, data: FormData): Promise<SignInStat
   }
   if (!response.ok) return unavailable;
 
-  const tokens = await response.json().catch(() => null);
-  if (typeof tokens?.access_token !== "string" || !tokens.access_token ||
-      tokens.token_type !== "bearer" || !Number.isSafeInteger(tokens.expires_in) ||
-      tokens.expires_in <= 0) {
-    return unavailable;
-  }
+  const tokens = await readTokenPair(response);
+  if (!tokens) return unavailable;
 
-  (await cookies()).set("chrysalis_access", tokens.access_token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: tokens.expires_in,
-  });
-  return { status: "success" };
+  await saveSession(tokens);
+  redirect("/");
 }
