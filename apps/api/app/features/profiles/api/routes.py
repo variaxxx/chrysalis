@@ -59,6 +59,7 @@ def list_profiles(
     tag: Annotated[
         str | None, Query(max_length=64, pattern=r"^[^\x00]*$")
     ] = None,
+    proxy_id: UUID | None = None,
     sort: Literal["created_at", "name", "last_launched_at"] = "created_at",
     order: Literal["asc", "desc"] = "asc",
 ) -> ProfilePage:
@@ -69,6 +70,7 @@ def list_profiles(
         q=q,
         os_type=os_type,
         tag=tag,
+        proxy_id=proxy_id,
         sort=sort,
         order=order,
     )

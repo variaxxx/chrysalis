@@ -30,6 +30,7 @@ class ProfileRepository:
         q: str | None = None,
         os_type: Literal["windows", "macos", "linux"] | None = None,
         tag: str | None = None,
+        proxy_id: UUID | None = None,
         sort: Literal["created_at", "name", "last_launched_at"] = "created_at",
         order: Literal["asc", "desc"] = "asc",
     ) -> tuple[list[Profile], int]:
@@ -56,6 +57,8 @@ class ProfileRepository:
                 filters.append(ProfileRecord.os_type == os_type)
             if tag is not None:
                 filters.append(ProfileRecord.tags.any(TagRecord.name == tag))
+            if proxy_id is not None:
+                filters.append(ProfileRecord.proxy_id == proxy_id)
             column = {
                 "created_at": ProfileRecord.created_at,
                 "name": ProfileRecord.name,

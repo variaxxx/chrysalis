@@ -8,17 +8,36 @@ import { ProxyCheckButton, ProxyCheckStatus } from "../../../../features/proxies
 import { isSocks4, proxyAddress } from "../../../../features/proxies/proxy-fields";
 import { ProxyForm } from "../../../../features/proxies/proxy-form";
 import { readProxy } from "../../../../features/proxies/proxy-record";
+import { profileHref, profilePageNumber } from "../../../../features/profiles/profile-links";
+import type { Profile } from "../../../../features/profiles/profile-models";
+import { readApi } from "../../../../features/shared/api/api";
+import { BrowserStatus } from "../../../../features/viewer/browser-status-badge";
 
-/** Shows the connection settings and check controls for a saved proxy. */
+const pageSize = 25;
+
+/** Shows the connection settings, check controls and assigned profiles. */
 export default async function ProxyPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ edit?: string; dialog?: string }>;
+  searchParams: Promise<{ edit?: string; dialog?: string; profilesPage?: string }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
   const href = `/proxies/${encodeURIComponent(id)}`;
-  if (query.edit === "1") redirect(`${href}?dialog=edit`);
+  const page = profilePageNumber(query.profilesPage);
+  /** Builds a proxy URL with the current list and dialog context. */
+  function proxyHref(target: number, dialog?: string) {
+    const params = new URLSearchParams();
+    if (target > 1) params.set("profilesPage", String(target));
+    if (dialog === "edit") params.set("dialog", dialog);
+    return params.size ? `${href}?${params}` : href;
+  }
+  if (query.edit === "1") redirect(proxyHref(page, "edit"));
   const proxy = await readProxy(id);
+  const { items, total } = await readApi<{ items: Profile[]; total: number }>(
+    `/profiles?proxy_id=${encodeURIComponent(proxy.id)}&sort=name&limit=${pageSize}&offset=${(page - 1) * pageSize}`,
+  );
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  if (page > pages) redirect(proxyHref(pages, query.dialog));
   const fields = {
     Protocol: proxy.protocol.toUpperCase(),
     Host: proxy.host,
@@ -40,7 +59,7 @@ export default async function ProxyPage({ params, searchParams }: {
             </p>
           </div>
           <div className="flex flex-wrap items-start gap-2">
-            <Link className={secondary} href={`${href}?dialog=edit`} replace scroll={false}>
+            <Link className={secondary} href={proxyHref(page, "edit")} replace scroll={false}>
               <Pencil className="size-4" aria-hidden="true" /> Edit proxy
             </Link>
             <ProxyDeleteButton id={proxy.id} name={proxy.name} />
@@ -63,7 +82,29 @@ export default async function ProxyPage({ params, searchParams }: {
           ))}
         </dl>
       </section>
-      {query.dialog === "edit" && <ProxyForm proxy={proxy} closeHref={href} />}
+      <section aria-labelledby="proxy-profiles-heading" className="space-y-4 rounded-2xl bg-white p-5 sm:p-6">
+        <h2 id="proxy-profiles-heading" className="text-base font-semibold">Profiles ({total})</h2>
+        {items.length ? (
+          <ul className="divide-y divide-slate-100">
+            {items.map((profile) => (
+              <li key={profile.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <Link href={profileHref(1, profile.id)} className="min-w-0 break-words font-medium hover:text-blue-700 hover:underline">
+                  {profile.name}
+                </Link>
+                <BrowserStatus status={profile.browser_status} />
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-sm text-slate-600">No profiles assigned to this proxy</p>}
+        {pages > 1 && (
+          <nav aria-label="Profile pagination" className="flex flex-wrap items-center gap-3 text-sm">
+            {page > 1 && <Link className={secondary} href={proxyHref(page - 1)} scroll={false}>Previous</Link>}
+            <span>Page {page} of {pages}</span>
+            {page < pages && <Link className={secondary} href={proxyHref(page + 1)} scroll={false}>Next</Link>}
+          </nav>
+        )}
+      </section>
+      {query.dialog === "edit" && <ProxyForm proxy={proxy} closeHref={proxyHref(page)} />}
     </div>
   );
 }

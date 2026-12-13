@@ -56,6 +56,7 @@ class ProfileService:
         q: str | None = None,
         os_type: Literal["windows", "macos", "linux"] | None = None,
         tag: str | None = None,
+        proxy_id: UUID | None = None,
         sort: Literal["created_at", "name", "last_launched_at"] = "created_at",
         order: Literal["asc", "desc"] = "asc",
     ) -> tuple[list[Profile], int]:
@@ -66,6 +67,7 @@ class ProfileService:
             q=q,
             os_type=os_type,
             tag=tag,
+            proxy_id=proxy_id,
             sort=sort,
             order=order,
         )
