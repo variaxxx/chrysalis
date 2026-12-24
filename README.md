@@ -34,7 +34,7 @@ can create the inner sandbox. Browser launches fail if sandbox setup fails.
 
 ## Deploy with the interactive CLI
 
-Install Bash and Docker with the Compose plugin. From the repository root, run
+Install Bash and Docker with the Compose plugin. Fromf the repository root, run
 
 ```sh
 ./tools/chrysalis

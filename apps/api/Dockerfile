@@ -25,7 +25,7 @@ FROM python:3.13-slim-bookworm
 COPY --from=ghcr.io/astral-sh/uv:0.9.26 /uv /usr/local/bin/uv
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        bubblewrap ca-certificates fonts-dejavu-core libasound2 libdbus-glib-1-2 \
+        bubblewrap ca-certificates fonts-dejavu-core libasound2 libavcodec59 libdbus-glib-1-2 \
         libgtk-3-0 libx11-xcb1 libxt6 openbox \
         slirp4netns tigervnc-standalone-server x11-utils xauth xfonts-base xvfb \
     && rm -rf /var/lib/apt/lists/*

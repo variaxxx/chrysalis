@@ -180,10 +180,24 @@ async def run_browser(
     """Open the profile's persistent browser session."""
     profile_dir = str(directory)
 
+    fingerprint = load_or_create(profile_dir, os_type)
+    if remote_display is not None:
+        # Let Openbox maximize the window without restoring desktop geometry.
+        window = fingerprint.get("window", {})
+        for key in (
+            "outerWidth",
+            "outerHeight",
+            "innerWidth",
+            "innerHeight",
+            "screenX",
+            "screenY",
+        ):
+            window.pop(key, None)
+
     launch_config = {
         "headless": settings.headless,
         "os": os_type,
-        "fingerprint": load_or_create(profile_dir, os_type),
+        "fingerprint": fingerprint,
         "humanize": True,
         "block_images": False,
         "user_data_dir": profile_dir,

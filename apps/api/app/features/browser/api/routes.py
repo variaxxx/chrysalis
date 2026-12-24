@@ -1,13 +1,16 @@
+from tempfile import NamedTemporaryFile
 from typing import Annotated
 from uuid import UUID
 
 from dishka.integrations.fastapi import DishkaSyncRoute, FromDishka
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from ....shared.schemas import ErrorResponse
 from ...auth.routes import require_access
 from ...auth.service import Login
 from ..model import BrowserSession
+from ..runtime import sandbox
 from ..runtime.launcher import BrowserLauncher
 from ..services.browser import BrowserService
 from .schemas import (
@@ -139,3 +142,63 @@ def list_sessions(
         limit=limit,
         offset=offset,
     )
+
+
+_active_uploads: set[UUID] = set()
+
+
+@router.post("/uploads")
+async def upload_file(
+    profile_id: UUID,
+    session_id: UUID,
+    name: str,
+    request: Request,
+    browser: FromDishka[BrowserService],
+    launcher: FromDishka[BrowserLauncher],
+    login: Annotated[Login, Depends(require_access)],
+) -> dict[str, str]:
+    """Publish a complete file only to the connected viewer session."""
+    if (
+        not name
+        or name.startswith(".")
+        or len(name.encode()) > 255
+        or any(c in "/\\" or not c.isprintable() for c in name)
+    ):
+        raise HTTPException(400, "Choose a visible file with a valid name.")
+    session = await run_in_threadpool(browser.status, profile_id)
+    stream = launcher.stream(session_id)
+    if not session or session.id != session_id or not stream:
+        raise HTTPException(409, "The browser session has ended.")
+    if session_id in _active_uploads:
+        raise HTTPException(409, "Another upload is in progress.")
+    _active_uploads.add(session_id)
+    directory = stream.socket.parent / "uploads"
+    try:
+        files = list(directory.iterdir())
+        if len(files) >= 100:
+            raise HTTPException(413, "Session limit reached (100 files).")
+        remaining = 100 * 1024**2 - sum(f.stat().st_size for f in files)
+        target = directory / name
+        if target.exists():
+            raise HTTPException(
+                409, "File already exists. Rename it and retry."
+            )
+        with NamedTemporaryFile(dir=directory, prefix=".part-") as temp:
+            async for chunk in request.stream():
+                remaining -= len(chunk)
+                if remaining < 0:
+                    raise HTTPException(
+                        413, "Session limit exceeded (100 MiB)."
+                    )
+                await run_in_threadpool(temp.write, chunk)
+            temp.flush()
+            if launcher.stream(session_id) != stream:
+                raise HTTPException(409, "The browser session has ended.")
+            target.hardlink_to(temp.name)
+    except FileNotFoundError as exc:
+        raise HTTPException(409, "The browser session has ended.") from exc
+    except OSError as exc:
+        raise HTTPException(503, "Unable to store the file.") from exc
+    finally:
+        _active_uploads.discard(session_id)
+    return {"directory": "/uploads" if sandbox.enabled() else str(directory)}

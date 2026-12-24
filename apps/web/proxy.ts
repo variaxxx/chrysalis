@@ -56,5 +56,10 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/profiles", "/profiles/((?!import(?:/|$)).*)", "/proxies/:path*"],
+  // Upload routes authenticate directly and stream without the proxy body buffer.
+  matcher: [
+    "/profiles",
+    "/profiles/((?!import(?:/|$)|[^/]+/browser/uploads(?:/|$)).*)",
+    "/proxies/:path*",
+  ],
 };

@@ -3,7 +3,7 @@ import { accessCookie, refreshCookie, withSession, writeSession } from "../../..
 import type { ViewerConnection } from "../../../../../features/viewer/connection";
 import { sendApi } from "../../../../../features/shared/api/api";
 
-type BrowserConnectionResponse = { status: string; stream_url: string | null; connection_url: string | null };
+type BrowserConnectionResponse = { session: { id: string } | null; status: string; stream_url: string | null; connection_url: string | null };
 
 /** Issues fresh stream metadata to the viewer through the authenticated web session. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -23,6 +23,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const browser: BrowserConnectionResponse = await response.json();
   const connection: ViewerConnection = {
     status: browser.status,
+    sessionId: browser.session?.id,
     hasStream: Boolean(browser.stream_url),
     connectionUrl: browser.connection_url,
   };

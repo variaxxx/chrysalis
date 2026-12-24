@@ -8,7 +8,7 @@ import type RFB from "@novnc/novnc";
 import { decodeConnection, type ViewerConnection } from "./connection";
 
 type ViewerPhase = "checking" | "idle" | "starting" | "connecting" | "connected" | "stopping" | "ended" | "unavailable" | "disconnected";
-type ViewerState = { phase: ViewerPhase; status: string; message?: string };
+type ViewerState = { phase: ViewerPhase; status: string; sessionId?: string; message?: string };
 
 const requestInterval = 1800;
 
@@ -103,7 +103,7 @@ export function useBrowserViewer(id: string, initialStatus: string) {
           window.clearTimeout(handshakeTimer);
           connected = true;
           retriedHandshake = false;
-          setState({ phase: "connected", status });
+          setState({ phase: "connected", status, sessionId: browser.sessionId });
         });
         connection.addEventListener("disconnect", () => {
           window.clearTimeout(handshakeTimer);

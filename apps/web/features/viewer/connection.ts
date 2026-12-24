@@ -1,5 +1,6 @@
 export type ViewerConnection = {
   status: string;
+  sessionId?: string;
   hasStream: boolean;
   connectionUrl: string | null;
 };

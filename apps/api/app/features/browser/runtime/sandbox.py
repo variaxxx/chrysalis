@@ -115,6 +115,9 @@ def worker_command(
     args.extend(("--ro-bind-try", "/lib64", "/lib64"))
     if viewer is not None:
         args.extend(("--bind", str(viewer), str(VIEWER_DIRECTORY)))
+        # Both aliases are read-only for the browser.
+        for target in ("/viewer/uploads", "/uploads"):
+            args.extend(("--ro-bind", str(viewer / "uploads"), target))
     if network_info is not None:
         args.extend(
             (
