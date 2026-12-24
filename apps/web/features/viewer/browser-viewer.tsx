@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRotateRight, ArrowsExpand, Display, Play, Square, Xmark
 import { AlertDialog, Button } from "@heroui/react";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { ViewerUpload } from "./viewer-upload";
 import { browserAction } from "./actions";
 import { BrowserStatus } from "./browser-status-badge";
 import { secondary } from "../shared/ui/button-styles";
@@ -119,6 +120,9 @@ export function BrowserViewer({ id, name, initialStatus, returnHref }: {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {state.phase === "connected" && state.sessionId && (
+            <ViewerUpload key={state.sessionId} id={id} session={state.sessionId} stage={stage} expanded={expanded} />
+          )}
           <BrowserStatus status={state.status} />
           <Button variant="secondary" className="rounded-lg!" isDisabled={busy} onPress={() => { setError(null); retry(); }}>
             <ArrowRotateRight className="size-4" aria-hidden="true" /> Reconnect

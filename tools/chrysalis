@@ -66,7 +66,7 @@ cleanup() {
     close_menu
     if [[ -n $access_backup && -f $access_backup ]]; then
         if mv -f -- "$access_backup" "$env_file"; then
-            recreate_api || printf 'Прежний .env восстановлен. Запустите стек через меню.\n' >&2
+            recreate_api || printf 'The previous .env was restored. Start the stack from the menu.\n' >&2
         fi
     fi
     [[ -z $temporary ]] || rm -f -- "$temporary"
@@ -88,11 +88,11 @@ acquire() {
                 rmdir -- "$lock" 2>/dev/null || return 1
                 mkdir -- "$lock" 2>/dev/null || return 1
             else
-                printf 'Другая консоль уже изменяет настройки.\n' >&2
+                printf 'Another console is already changing the settings.\n' >&2
                 return 1
             fi
         else
-            printf 'Другая консоль уже изменяет настройки.\n' >&2
+            printf 'Another console is already changing the settings.\n' >&2
             return 1
         fi
     fi
@@ -178,19 +178,19 @@ ART
 
 # Ask for explicit confirmation with cancellation selected first.
 confirm() {
-    menu "$1" 'Отмена' 'Продолжить' && [[ $selection == 1 ]]
+    menu "$1" 'Cancel' 'Continue' && [[ $selection == 1 ]]
 }
 
 # Pause so the operator can read command output.
 pause() {
-    printf '\nНажмите Enter, чтобы вернуться в меню.'
+    printf '\nPress Enter to return to the menu.'
     IFS= read -r _
 }
 
 # Read an administrator name with an optional default.
 choose_username() {
     local fallback=${1:-}
-    printf 'Логин'
+    printf 'Username'
     [[ -z $fallback ]] || printf ' [%s]' "$fallback"
     printf ': '
     IFS= read -r username || return 1
@@ -202,21 +202,21 @@ choose_username() {
 # Generate or read an administrator password and retain only its hash.
 choose_password() {
     local password response confirmation
-    menu 'Пароль администратора' 'Сгенерировать' 'Ввести вручную' 'Назад' || return 1
+    menu 'Admin password' 'Generate' 'Enter manually' 'Back' || return 1
     case $selection in
         0)
             password=$(support generate 24 </dev/null) || return 1
-            printf 'Пароль администратора: %s\n' "$password"
-            printf 'Сохраните пароль и нажмите Enter. Для отмены введите q: '
+            printf 'Admin password: %s\n' "$password"
+            printf 'Save the password and press Enter. Type q to cancel: '
             IFS= read -r response && [[ -z $response ]] || return 1 ;;
         1)
-            printf 'Новый пароль: '
+            printf 'New password: '
             IFS= read -rs password || return 1
-            printf '\nПовторите пароль: '
+            printf '\nConfirm password: '
             IFS= read -rs confirmation || return 1
             printf '\n'
             if [[ -z $password || $password != "$confirmation" ]]; then
-                printf 'Пароли должны совпадать и быть непустыми.\n' >&2
+                printf 'Passwords must match and cannot be empty.\n' >&2
                 return 1
             fi ;;
         *) return 1 ;;
@@ -249,7 +249,7 @@ recreate_api() {
 # Validate a hostname through DNS and return its HTTPS origin.
 choose_domain() {
     local domain
-    printf 'Домен (например, chrysalis.example.com): '
+    printf 'Domain (e.g., chrysalis.example.com): '
     IFS= read -r domain || return 1
     public_origin=$(printf '%s' "$domain" | support resolve-domain)
 }
@@ -263,7 +263,7 @@ stage_https() {
         return 1
     fi
     if ! services=$(compose "$https_stage" config --services) || ! grep -Fxq caddy <<< "$services"; then
-        printf 'Профиль https не активирован. Проверьте COMPOSE_PROFILES.\n' >&2
+        printf 'The https profile is inactive. Check COMPOSE_PROFILES.\n' >&2
         return 1
     fi
     [[ -z $temporary ]] || rm -f -- "$temporary"
@@ -275,9 +275,9 @@ stage_https() {
 start_stack() {
     compose "$env_file" up --build --wait --wait-timeout 120 || return 1
     if [[ -n $public_origin ]]; then
-        printf 'Интерфейс: %s\n' "$public_origin"
+        printf 'Web interface: %s\n' "$public_origin"
     else
-        printf 'Порт интерфейса: '
+        printf 'Web interface port: '
         compose "$env_file" port web 3000
     fi
 }
@@ -304,10 +304,10 @@ deploy() {
         [[ -n $volume ]] || return 1
         volumes=$(docker volume ls --format '{{.Name}}') || return 1
         if grep -Fxq -- "$volume" <<< "$volumes"; then
-            printf 'Том PostgreSQL уже существует. Восстановите прежний .env.\n' >&2
+            printf 'The PostgreSQL volume already exists. Restore the previous .env.\n' >&2
             return 1
         fi
-        menu 'Как открыть Chrysalis?' 'Локально по HTTP' 'По HTTPS на своём домене' 'Назад' || return 1
+        menu 'How will you access Chrysalis?' 'Local HTTP' 'HTTPS on your own domain' 'Back' || return 1
         case $selection in
             0) ensure_image || return 1 ;;
             1) ensure_image && choose_domain || return 1 ;;
@@ -326,7 +326,7 @@ deploy() {
         mv -f -- "$temporary" "$env_file" || return 1
         temporary=
     else
-        confirm 'Собрать и запустить стек с текущими настройками?' || return 1
+        confirm 'Build and start the stack with the current settings?' || return 1
     fi
     start_stack
 }
@@ -336,8 +336,8 @@ change_access() {
     local choice=$1 key value backup
     local running
     running=$(compose "$env_file" ps --status running --quiet api) || return 1
-    [[ -n $running ]] || { printf 'Сначала запустите стек.\n' >&2; return 1; }
-    confirm 'Потребуется повторный вход. Сессии браузеров завершатся. Продолжить?' || return 1
+    [[ -n $running ]] || { printf 'Start the stack first.\n' >&2; return 1; }
+    confirm 'You will need to sign in again. Browser sessions will end. Continue?' || return 1
     ensure_image || return 1
     case $choice in
         0) choose_password || return 1; key=CHRYSALIS_AUTH_PASSWORD_HASH; value=$password_hash ;;
@@ -357,11 +357,11 @@ change_access() {
     if recreate_api; then
         rm -f -- "$backup"
         access_backup=
-        printf 'Настройки доступа применены.\n'
+        printf 'Access settings applied.\n'
     else
         mv -f -- "$backup" "$env_file" || return 1
         access_backup=
-        recreate_api || printf 'Прежний .env восстановлен. Запустите стек через меню.\n' >&2
+        recreate_api || printf 'The previous .env was restored. Start the stack from the menu.\n' >&2
         return 1
     fi
 }
@@ -370,7 +370,7 @@ change_access() {
 rotate_database() {
     local old_config new_config active_config password running
     if [[ ! -e $pending ]]; then
-        confirm 'PostgreSQL кратковременно остановится. Продолжить?' || return 1
+        confirm 'PostgreSQL will stop briefly. Continue?' || return 1
     fi
     ensure_image || return 1
     old_config=$(compose "$env_file" config --format json) || return 1
@@ -399,21 +399,21 @@ rotate_database() {
     compose "$env_file" up --no-build --wait --wait-timeout 120 postgres || return 1
     recreate_api || return 1
     rm -f -- "$pending"
-    printf 'Пароль PostgreSQL обновлён.\n'
+    printf 'PostgreSQL password updated.\n'
 }
 
 # Show Compose state and logs in the normal terminal.
 diagnostics() {
     local service mode
     local services=('' web api postgres)
-    menu 'Диагностика' 'Статус' 'Логи' 'Назад' || return 0
+    menu 'Diagnostics' 'Status' 'Logs' 'Back' || return 0
     case $selection in
         0) compose "$env_file" ps -a; pause ;;
         1)
-            menu 'Сервис' 'Все сервисы' web api postgres 'Назад' || return 0
+            menu 'Service' 'All services' web api postgres 'Back' || return 0
             [[ $selection != 4 ]] || return 0
             service=${services[selection]}
-            menu 'Логи' 'Последние 100 строк' 'В реальном времени' 'Назад' || return 0
+            menu 'Logs' 'Last 100 lines' 'Follow logs' 'Back' || return 0
             mode=$selection
             [[ $mode != 2 ]] || return 0
             local args=(logs --tail 100)
@@ -437,18 +437,18 @@ run_change() (
 manage_stack() {
     local action=$1
     case $action in
-        restart) confirm 'Перезапустить стек? Активные браузерные сессии завершатся.' || return 1 ;;
-        stop) confirm 'Остановить стек? Активные браузерные сессии завершатся.' || return 1 ;;
+        restart) confirm 'Restart the stack? Active browser sessions will end.' || return 1 ;;
+        stop) confirm 'Stop the stack? Active browser sessions will end.' || return 1 ;;
     esac
     compose "$env_file" stop || return 1
     if [[ $action == restart ]]; then
         if ! compose "$env_file" up --no-build --no-recreate --wait --wait-timeout 120; then
-            printf 'Стек не запустился полностью. Проверьте статус и логи в диагностике.\n' >&2
+            printf 'The stack did not start fully. Check status and logs in Diagnostics.\n' >&2
             return 1
         fi
-        printf 'Стек перезапущен.\n'
+        printf 'Stack restarted.\n'
     else
-        printf 'Стек остановлен.\n'
+        printf 'Stack stopped.\n'
     fi
 }
 
@@ -458,7 +458,7 @@ deployment_menu() {
         run_change deploy
         return
     fi
-    menu 'Развёртывание' 'Собрать и запустить' 'Перезапустить стек' 'Остановить стек' 'Настроить HTTPS-домен' 'Назад' || return 0
+    menu 'Deployment' 'Build and start' 'Restart stack' 'Stop stack' 'Configure HTTPS domain' 'Back' || return 0
     case $selection in
         0) run_change deploy ;;
         1) run_change manage_stack restart ;;
@@ -471,13 +471,13 @@ deployment_menu() {
 main() {
     local label result
     if [[ ! -t 0 || ! -t 1 ]]; then
-        printf 'Запустите консоль в интерактивном терминале.\n' >&2
+        printf 'Run the console in an interactive terminal.\n' >&2
         return 1
     fi
     trap close_menu EXIT
     trap 'exit 143' TERM
     trap ':' INT
-    while menu 'Chrysalis' 'Развёртывание' 'Доступ администратора' 'База данных' 'Диагностика' 'Выход'; do
+    while menu 'Chrysalis' 'Deployment' 'Admin access' 'Database' 'Diagnostics' 'Exit'; do
         if [[ $selection == 4 ]]; then
             break
         fi
@@ -486,29 +486,29 @@ main() {
             continue
         fi
         if [[ $selection != 0 && ! -f $env_file ]]; then
-            printf 'Сначала разверните Chrysalis.\n'
+            printf 'Deploy Chrysalis first.\n'
             pause
             continue
         fi
         if [[ -e $pending && $selection != 2 ]]; then
-            printf 'Завершите смену пароля через меню «База данных».\n'
+            printf 'Finish changing the password from the Database menu.\n'
             pause
             continue
         fi
         case $selection in
             0) deployment_menu; result=$? ;;
             1)
-                menu 'Доступ администратора' 'Сменить пароль' 'Сменить логин' 'Обновить JWT-ключ' 'Назад' || continue
+                menu 'Admin access' 'Change password' 'Change username' 'Rotate JWT key' 'Back' || continue
                 [[ $selection != 3 ]] || continue
                 run_change change_access "$selection"; result=$? ;;
             2)
-                label='Сменить пароль PostgreSQL'
-                [[ ! -e $pending ]] || label='Продолжить смену пароля'
-                menu 'База данных' "$label" 'Назад' && [[ $selection == 0 ]] || continue
+                label='Change PostgreSQL password'
+                [[ ! -e $pending ]] || label='Resume password change'
+                menu 'Database' "$label" 'Back' && [[ $selection == 0 ]] || continue
                 run_change rotate_database; result=$? ;;
         esac
         if [[ $result != 0 && -e $pending ]]; then
-            printf 'Ротация ожидает завершения. Вернитесь в меню «База данных».\n'
+            printf 'Password rotation is pending. Return to the Database menu.\n'
         fi
         pause
     done

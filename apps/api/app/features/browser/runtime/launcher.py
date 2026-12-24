@@ -67,6 +67,11 @@ class BrowserLauncher:
         self, settings: BrowserSettings, sessions: BrowserSessionRepository
     ) -> None:
         """Initialize the worker registry for this API process."""
+        # Bubblewrap's parent-death signal follows the spawning Linux thread.
+        # Keep it alive across request pool eviction until workers have stopped.
+        self._spawner = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="browser-spawn"
+        )
         self._lock = threading.Condition()
         self._settings = settings
         self._sessions = sessions
@@ -166,6 +171,8 @@ class BrowserLauncher:
         process = None
         info_read = info_write = None
         try:
+            if directory is not None:
+                (directory / "uploads").mkdir(mode=0o700)
             if isolated:
                 info_read, info_write = os.pipe()
             request = WorkerLaunchRequest(
@@ -182,7 +189,8 @@ class BrowserLauncher:
                 ),
             ).model_dump_json()
             options = {"pass_fds": (info_write,)} if isolated else {}
-            process = subprocess.Popen(
+            process = self._spawner.submit(
+                subprocess.Popen,
                 sandbox.worker_command(
                     "app.features.browser.runtime.runner",
                     profile_directory,
@@ -198,7 +206,7 @@ class BrowserLauncher:
                 start_new_session=isolated or directory is not None,
                 env=sandbox.worker_environment(),
                 **options,
-            )
+            ).result()
             worker = BrowserProcess(profile.id, process, directory)
             if info_read is not None and info_write is not None:
                 os.close(info_write)
@@ -281,6 +289,8 @@ class BrowserLauncher:
                     logger.exception(
                         "Could not stop browser session %s", session_id
                     )
+
+        self._spawner.shutdown()
 
     def _stop_process(self, worker: BrowserProcess) -> None:
         """Close the worker pipe and force termination if it stalls."""

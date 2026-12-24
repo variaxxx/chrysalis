@@ -11,8 +11,8 @@ from contextlib import suppress
 from pathlib import Path
 from shutil import rmtree
 
-WIDTH = 1280
-HEIGHT = 720
+WIDTH = 1920
+HEIGHT = 1080
 # Leave room for window borders and pixel rounding at higher scales.
 WINDOW_MARGIN = 8
 FRAME_RATE = 30
